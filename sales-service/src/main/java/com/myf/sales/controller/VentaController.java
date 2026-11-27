@@ -47,6 +47,12 @@ public class VentaController {
   return service.listar();
  }
 
+ @GetMapping("/mis-pedidos")
+ @Operation(summary = "Listar compras del cliente autenticado")
+ public Object misPedidos(@RequestHeader("X-User-Id") Long userId) {
+  return service.listarPorUsuario(userId);
+ }
+
  // ======================================================
  // OBTENER VENTA
  // ======================================================
@@ -83,7 +89,7 @@ public class VentaController {
          requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                  content = @Content(mediaType = "application/json",
                          examples = @ExampleObject(name = "Venta administrativa",
-                                 value = "{\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Venta en tienda\",\"canal\":\"ADMIN\",\"items\":[{\"productoId\":1,\"presentacionId\":1,\"cantidad\":1}]}"))))
+                                 value = "{\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Venta en tienda\",\"canal\":\"ADMIN\",\"cliente\":{\"nombre\":\"Ana\",\"apellido\":\"Perez\",\"dni\":\"12345678\",\"correo\":\"ana@example.com\",\"direccion\":null},\"items\":[{\"productoId\":1,\"presentacionId\":1,\"cantidad\":1}]}"))))
  public ResponseEntity<?> crear(
          @Valid @RequestBody VentaRequest r, @RequestHeader("X-User-Id") Long userId) {
 

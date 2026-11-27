@@ -31,12 +31,14 @@ public class VentaService {
  }
 
  public List<Venta> listar(){return repo.findAllByOrderByFechaVentaDesc();}
+ public List<Venta> listarPorUsuario(Long usuarioId){return repo.findByUsuarioIdOrderByFechaVentaDesc(usuarioId);}
  public Venta obtener(Long id){return repo.findById(id).orElseThrow(()->new IllegalArgumentException("Venta no encontrada"));}
  public void validarAccesoVenta(Long ventaId,Long usuarioId,String rol){Venta venta=obtener(ventaId);if("CLIENTE".equals(rol)&&!Objects.equals(venta.getUsuarioId(),usuarioId))throw new IllegalArgumentException("El pedido no pertenece al usuario autenticado");if(!"CLIENTE".equals(rol)&&!"ADMIN".equals(rol))throw new IllegalArgumentException("Rol no autorizado");}
  @Transactional
  public Venta crear(VentaRequest r, boolean checkout, Long usuarioId){
   if(r.items()==null||r.items().isEmpty()) throw new IllegalArgumentException("La venta debe tener productos");
   if(usuarioId==null) throw new IllegalArgumentException("No se pudo identificar el usuario autenticado");
+  if(!checkout&&r.cliente()==null) throw new IllegalArgumentException("Debes ingresar los datos del cliente para registrar la venta");
   List<Prepared> prepared=new ArrayList<>(); BigDecimal subtotal=BigDecimal.ZERO;
 
   for(VentaRequest.Item item:r.items()){
@@ -55,6 +57,14 @@ public class VentaService {
 
   Venta v=new Venta();
   v.setUsuarioId(usuarioId);
+  if(!checkout){
+   VentaRequest.Cliente cliente=r.cliente();
+   v.setClienteNombre(cliente.nombre().trim());
+   v.setClienteApellido(cliente.apellido().trim());
+   v.setClienteDni(cliente.dni().trim());
+   v.setClienteCorreo(cliente.correo().trim().toLowerCase(Locale.ROOT));
+   v.setClienteDireccion(cliente.direccion()==null||cliente.direccion().isBlank()?null:cliente.direccion().trim());
+  }
   v.setMetodoPago(r.metodoPago().toUpperCase()); v.setObservacion(r.observacion());
   String tipoEntrega = r.tipoEntrega()==null?"RECOJO":r.tipoEntrega().toUpperCase(Locale.ROOT);
   String direccionEntrega = r.direccionEntrega()==null?null:r.direccionEntrega().trim();

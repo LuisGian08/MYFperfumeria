@@ -191,10 +191,12 @@ POST /api/auth/login/cliente
 POST /api/auth/register/cliente
 GET  /api/productos
 GET  /api/productos/{id}
+GET  /api/ventas/mis-pedidos
 ```
 
-El catálogo público incluye IDs de producto y presentación, omite costos/estados internos y no expone cantidades de inventario. `POST /api/ventas/checkout` requiere el JWT del rol `CLIENTE`; `UsuarioId` se toma del token. Los pedidos guardan esa referencia y los datos del cliente se consultan en Auth.
+El catálogo público incluye IDs de producto y presentación, omite costos/estados internos y no expone cantidades de inventario. `POST /api/ventas/checkout` requiere el JWT del rol `CLIENTE`; `UsuarioId` se toma del token. Los pedidos guardan esa referencia y los datos del cliente se consultan en Auth. `GET /api/ventas/mis-pedidos` requiere JWT de cliente y devuelve únicamente las compras asociadas al ID del token. En la tienda, el voucher descargable se muestra solo después de que administración marque el pago como `PAGADO`; se descarga como HTML imprimible, que puede guardarse como PDF desde el navegador.
 Todas las operaciones administrativas requieren iniciar sesiÃ³n y enviar un JWT del rol `ADMIN` en `Authorization: Bearer <token>`. Esto incluye inventario, alertas, ventas, reportes, clientes, categorÃ­as y marcas. Los productos se pueden administrar en `GET /api/admin/productos`, que incluye productos activos e inactivos. Para activar/desactivar un producto usa `PUT /api/productos/{id}/estado` con `{"estado":"ACTIVO"}` o `{"estado":"INACTIVO"}`; no se elimina el historial.
+El panel administrativo puede consultar un cliente registrado por DNI con `GET /api/clientes/dni/{dni}`. La búsqueda requiere un JWT de `ADMIN` y solo devuelve cuentas con rol `CLIENTE`.
 
 La API valida tambiÃ©n en el servidor los precios, costos, volÃºmenes y cantidades: rechaza valores negativos; el stock configurado puede ser cero, mientras que los movimientos y artÃ­culos de venta requieren una cantidad mayor que cero.
 
@@ -257,6 +259,30 @@ Authorization: Bearer <token de CLIENTE>
 ```
 
 Si la presentación 2 es un decant de 10 ml, una cantidad de 2 descuenta 20 ml y registra `PresentacionId` y `ReferenciaVentaId` en MovimientoInventario.
+
+## Venta administrativa y datos del comprador
+
+Al registrar una venta directa, el panel busca el DNI en Auth y completa nombre, apellido, correo y dirección cuando existe. Si no está registrado, se pueden ingresar esos datos manualmente; la dirección es opcional. La información se guarda como una copia del comprador en la venta y no crea automáticamente una cuenta de acceso.
+
+```json
+POST /api/ventas
+Authorization: Bearer <token de ADMIN>
+{
+  "descuento": 0,
+  "metodoPago": "EFECTIVO",
+  "canal": "ADMIN",
+  "cliente": {
+    "nombre": "Ana",
+    "apellido": "Pérez",
+    "dni": "12345678",
+    "correo": "ana@example.com",
+    "direccion": null
+  },
+  "items": [
+    {"productoId": 1, "presentacionId": 2, "cantidad": 1}
+  ]
+}
+```
 ## Estados de pedido
 
 - PENDIENTE

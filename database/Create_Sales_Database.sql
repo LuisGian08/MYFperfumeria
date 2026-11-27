@@ -10,6 +10,11 @@ BEGIN
   Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Venta PRIMARY KEY,
   NumeroVenta NVARCHAR(255) NOT NULL CONSTRAINT UQ_Venta_Numero UNIQUE,
   UsuarioId BIGINT NOT NULL,
+  ClienteNombre NVARCHAR(100) NULL,
+  ClienteApellido NVARCHAR(100) NULL,
+  ClienteDni NVARCHAR(8) NULL,
+  ClienteCorreo NVARCHAR(150) NULL,
+  ClienteDireccion NVARCHAR(500) NULL,
   FechaVenta DATETIME2 NOT NULL CONSTRAINT DF_Venta_Fecha DEFAULT SYSUTCDATETIME(),
   Subtotal DECIMAL(19,2) NOT NULL,
   Descuento DECIMAL(19,2) NOT NULL CONSTRAINT DF_Venta_Descuento DEFAULT 0,
@@ -29,6 +34,16 @@ BEGIN
  CREATE INDEX IX_Venta_Fecha ON dbo.Venta(FechaVenta DESC);
  CREATE INDEX IX_Venta_Usuario ON dbo.Venta(UsuarioId,FechaVenta DESC);
 END;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteNombre') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteNombre NVARCHAR(100) NULL;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteApellido') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteApellido NVARCHAR(100) NULL;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteDni') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteDni NVARCHAR(8) NULL;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteCorreo') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteCorreo NVARCHAR(150) NULL;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteDireccion') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteDireccion NVARCHAR(500) NULL;
 IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'DireccionEntrega') IS NULL
  ALTER TABLE dbo.Venta ADD DireccionEntrega NVARCHAR(500) NULL;
 IF OBJECT_ID(N'dbo.DetalleVenta',N'U') IS NULL

@@ -70,7 +70,9 @@ function esc(v = '') {
 
 async function get(path) {
 
-  const r = await fetch(API_BASE + path);
+  const headers = {};
+  if (storeToken) headers.Authorization = `Bearer ${storeToken}`;
+  const r = await fetch(API_BASE + path, { headers });
 
   const text = await r.text();
 
@@ -1740,23 +1742,41 @@ try {
 }
 
 function renderStoreAccount() {
-  const signedIn = Boolean(storeToken && storeUser && Array.isArray(storeUser.roles) && storeUser.roles.includes('CLIENTE'));
+  const signedIn = isStoreSignedIn();
   $('accountForms').hidden = signedIn;
   $('accountSignedIn').hidden = !signedIn;
   $('accountTitle').textContent = signedIn ? 'Tu cuenta' : 'Mi cuenta';
   $('accountWelcome').textContent = signedIn
       ? `Hola, ${storeUser.nombre} ${storeUser.apellido}. Has iniciado sesi\u00f3n como cliente.`
       : '';
-  $('openAccount').textContent = signedIn ? `Hola, ${storeUser.nombre}` : 'Iniciar sesi\u00f3n';
+  $('openAccount').setAttribute('aria-label', signedIn ? `Menú de cuenta de ${storeUser.nombre}` : 'Iniciar sesión');
+  $('openAccount').title = signedIn ? `Mi cuenta: ${storeUser.nombre}` : 'Iniciar sesión';
+  $('accountMenu').hidden = true;
+  $('openAccount').setAttribute('aria-expanded', 'false');
   if (signedIn) {
     const fullName = `${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim();
     if ($('customerName')) $('customerName').value = fullName;
     if ($('customerEmail')) $('customerEmail').value = storeUser.correo || '';
     if ($('customerAddress')) $('customerAddress').value = storeUser.direccion || '';
+    $('profileName').textContent = fullName || '—';
+    $('profileUsername').textContent = storeUser.usuario || '—';
+    $('profileDni').textContent = storeUser.dni || '—';
+    $('profileEmail').textContent = storeUser.correo || '—';
+    $('profileAddress').textContent = storeUser.direccion || 'No registrada';
   }
 }
 
+function isStoreSignedIn() {
+  return Boolean(storeToken && storeUser && Array.isArray(storeUser.roles) && storeUser.roles.includes('CLIENTE'));
+}
+
 function openAccount() {
+  if (isStoreSignedIn()) {
+    const menu = $('accountMenu');
+    menu.hidden = !menu.hidden;
+    $('openAccount').setAttribute('aria-expanded', String(!menu.hidden));
+    return;
+  }
   renderStoreAccount();
   $('accountModal').classList.add('open');
   $('accountModal').setAttribute('aria-hidden', 'false');
@@ -1792,12 +1812,43 @@ function saveStoreSession(data) {
   localStorage.setItem('myf_store_token', storeToken);
   localStorage.setItem('myf_store_user', JSON.stringify(storeUser));
   renderStoreAccount();
+  closeAccount();
+  toast(`Bienvenido, ${storeUser.nombre}`);
 }
 
 $('openAccount').onclick = openAccount;
 $('closeAccount').onclick = closeAccount;
+$('openProfileMenuItem').onclick = () => {
+  $('accountMenu').hidden = true;
+  $('openAccount').setAttribute('aria-expanded', 'false');
+  renderStoreAccount();
+  $('profileModal').classList.add('open');
+  $('profileModal').setAttribute('aria-hidden', 'false');
+};
+$('openPurchasesMenuItem').onclick = () => {
+  $('accountMenu').hidden = true;
+  $('openAccount').setAttribute('aria-expanded', 'false');
+  $('purchasesModal').classList.add('open');
+  $('purchasesModal').setAttribute('aria-hidden', 'false');
+  loadCustomerOrders();
+};
+$('closeProfile').onclick = () => closeStoreModal('profileModal');
+$('closePurchases').onclick = () => closeStoreModal('purchasesModal');
+$('refreshPurchases').onclick = loadCustomerOrders;
+$('profileModal').addEventListener('click', event => {
+  if (event.target === $('profileModal')) closeStoreModal('profileModal');
+});
+$('purchasesModal').addEventListener('click', event => {
+  if (event.target === $('purchasesModal')) closeStoreModal('purchasesModal');
+});
 $('accountModal').addEventListener('click', event => {
   if (event.target === $('accountModal')) closeAccount();
+});
+document.addEventListener('click', event => {
+  if (!$('accountControl').contains(event.target)) {
+    $('accountMenu').hidden = true;
+    $('openAccount').setAttribute('aria-expanded', 'false');
+  }
 });
 $('showClientLogin').onclick = () => selectAccountForm(false);
 $('showClientRegister').onclick = () => selectAccountForm(true);
@@ -1843,8 +1894,128 @@ $('clientLogout').onclick = () => {
   localStorage.removeItem('myf_store_token');
   localStorage.removeItem('myf_store_user');
   selectAccountForm(false);
+  closeStoreModal('profileModal');
+  closeStoreModal('purchasesModal');
   renderStoreAccount();
+  toast('Has cerrado sesión');
 };
+
+function closeStoreModal(id) {
+  const modal = $(id);
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+function formatPurchaseDate(value) {
+  let date;
+  if (Array.isArray(value)) {
+    date = new Date(value[0], (value[1] || 1) - 1, value[2] || 1, value[3] || 0, value[4] || 0, value[5] || 0);
+  } else {
+    date = new Date(value);
+  }
+  return Number.isNaN(date.getTime()) ? 'Fecha no disponible' : date.toLocaleString('es-PE');
+}
+
+async function loadCustomerOrders() {
+  const list = $('customerOrdersList');
+  list.innerHTML = '<p class="account-hint">Cargando tus pedidos...</p>';
+  if (!isStoreSignedIn()) {
+    list.innerHTML = '<p class="purchases-error">Inicia sesión para consultar tus compras.</p>';
+    return;
+  }
+  try {
+    const response = await get('/api/ventas/mis-pedidos');
+    const orders = Array.isArray(response) ? response : [];
+    list.innerHTML = orders.length
+        ? `<div class="purchases-list">${orders.map(renderCustomerOrder).join('')}</div>`
+        : '<p class="account-hint">Todavía no tienes compras registradas.</p>';
+  } catch (error) {
+    list.innerHTML = `<p class="purchases-error">No se pudieron cargar tus compras: ${esc(error.message)}</p>`;
+  }
+}
+
+function renderCustomerOrder(sale) {
+  const paid = String(sale.estadoPago || '').toUpperCase() === 'PAGADO';
+  const items = (sale.detalles || []).map(item => `
+    <li><span>${esc(item.nombreProducto)} · ${esc(item.tipoPresentacion)} (${Number(item.volumenMl || 0)} ml) × ${Number(item.cantidad || 0)}</span><b>${money(item.subtotal)}</b></li>
+  `).join('');
+  return `
+    <article class="customer-order">
+      <div class="customer-order-head">
+        <div><h3>${esc(sale.numeroVenta || `Pedido #${sale.id}`)}</h3><time class="customer-order-date">${esc(formatPurchaseDate(sale.fechaVenta || sale.fechaCreacion))}</time></div>
+        <span class="order-status">${esc(sale.estado || 'PENDIENTE')}</span>
+      </div>
+      <div class="customer-order-info">
+        <div><b>Estado del pago</b>${esc(sale.estadoPago || 'PENDIENTE')}</div>
+        <div><b>Método de pago</b>${esc(sale.metodoPago || '—')}</div>
+        <div><b>Entrega</b>${esc(sale.tipoEntrega || 'RECOJO')}</div>
+        <div><b>Total</b>${money(sale.total)}</div>
+      </div>
+      <ul class="customer-order-items">${items || '<li>Detalle no disponible</li>'}</ul>
+      <div class="customer-order-actions">
+        ${paid
+          ? `<button class="voucher-download" type="button" data-download-voucher="${Number(sale.id)}">Descargar voucher</button>`
+          : '<span class="voucher-pending">El voucher estará disponible cuando se confirme el pago.</span>'}
+      </div>
+    </article>
+  `;
+}
+
+$('customerOrdersList').addEventListener('click', event => {
+  const button = event.target.closest('[data-download-voucher]');
+  if (!button) return;
+  const saleId = Number(button.dataset.downloadVoucher);
+  get('/api/ventas/mis-pedidos')
+      .then(orders => {
+        const sale = Array.isArray(orders) ? orders.find(order => Number(order.id) === saleId) : null;
+        if (!sale || String(sale.estadoPago || '').toUpperCase() !== 'PAGADO') {
+          throw new Error('El voucher solo está disponible cuando el administrador confirma el pago.');
+        }
+        downloadPurchaseVoucher(sale);
+      })
+      .catch(error => toast(error.message));
+});
+
+function downloadPurchaseVoucher(sale) {
+  const rows = (sale.detalles || []).map(item => `
+    <tr>
+      <td>${esc(item.nombreProducto)}<small>${esc(item.tipoPresentacion)} · ${Number(item.volumenMl || 0)} ml</small></td>
+      <td>${Number(item.cantidad || 0)}</td>
+      <td>${money(item.precioUnitario)}</td>
+      <td>${money(item.subtotal)}</td>
+    </tr>
+  `).join('');
+  const address = sale.direccionEntrega ? `<p><b>Dirección:</b> ${esc(sale.direccionEntrega)}</p>` : '';
+  const html = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voucher ${esc(sale.numeroVenta)}</title>
+<style>
+body{margin:0;padding:32px;background:#f4f0e9;color:#30251f;font:14px Arial,sans-serif}.voucher{max-width:720px;margin:auto;padding:36px;background:#fff;border:1px solid #e7d9ca}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #a77c5e;padding-bottom:20px}.brand{font:28px Georgia,serif}.paid{color:#3b7650;font-weight:bold;border:1px solid #3b7650;padding:8px 12px;align-self:start}h1{font:26px Georgia,serif;margin:26px 0 8px}p{line-height:1.6;margin:6px 0}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #e7d9ca}th{font-size:11px;text-transform:uppercase;color:#776a5e}td small{display:block;margin-top:5px;color:#776a5e}.total{text-align:right;font-size:20px;border-top:2px solid #30251f;padding-top:16px}.actions{max-width:720px;margin:16px auto;text-align:right}.actions button{padding:11px 16px;background:#30251f;color:white;border:0;cursor:pointer}@media print{body{padding:0;background:white}.voucher{border:0}.actions{display:none}}
+</style></head><body>
+<main class="voucher">
+  <div class="top"><div><div class="brand">MYF Perfumes</div><p>Voucher de compra</p></div><div class="paid">PAGO CONFIRMADO</div></div>
+  <h1>Pedido ${esc(sale.numeroVenta || `#${sale.id}`)}</h1>
+  <p><b>Fecha:</b> ${esc(formatPurchaseDate(sale.fechaVenta || sale.fechaCreacion))}</p>
+  <p><b>Cliente:</b> ${esc(`${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim())}</p>
+  <p><b>Método de pago:</b> ${esc(sale.metodoPago || '—')}</p>
+  <p><b>Estado del pedido:</b> ${esc(sale.estado || 'PENDIENTE')}</p>
+  <p><b>Entrega:</b> ${esc(sale.tipoEntrega || 'RECOJO')}</p>${address}
+  <table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+  <p><b>Subtotal:</b> ${money(sale.subtotal)}</p>
+  <p><b>Descuento:</b> ${money(sale.descuento)}</p>
+  <p class="total"><b>Total pagado: ${money(sale.total)}</b></p>
+  <p>Gracias por tu compra en MYF Perfumes.</p>
+</main><div class="actions"><button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button></div></body></html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const filename = String(sale.numeroVenta || `pedido-${sale.id}`).replace(/[^a-z0-9_-]/gi, '-');
+  link.href = url;
+  link.download = `voucher-${filename}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // ======================================================
 // INICIAR

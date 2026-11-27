@@ -13,9 +13,21 @@
   <a class="brand" href="#top"><span><b>MYF_Perfumes</b><small>THE FRAGRANCE EDIT</small></span></a>
   <nav class="desktop-nav"><a href="#top">Inicio</a><a href="#catalogo">Colecci&oacute;n</a><a href="#como-comprar">C&oacute;mo comprar</a></nav>
   <div class="header-actions">
-    <button class="icon-button" id="openSearch" aria-label="Buscar">&#x2315;</button>
-    <button class="account-button" id="openAccount" aria-label="Iniciar sesi&oacute;n o crear cuenta">Iniciar sesi&oacute;n</button>
-    <button class="cart-button" id="openCart">Mi carrito <span id="cartCount">0</span></button>
+    <button class="icon-button" id="openSearch" type="button" aria-label="Buscar" title="Buscar">&#x2315;</button>
+    <div class="account-control" id="accountControl">
+      <button class="icon-button account-button" id="openAccount" type="button" aria-label="Iniciar sesi&oacute;n" aria-expanded="false" aria-haspopup="menu" title="Mi cuenta">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z"/></svg>
+      </button>
+      <div class="account-menu" id="accountMenu" role="menu" hidden>
+        <button type="button" id="openProfileMenuItem" role="menuitem">Mi perfil</button>
+        <button type="button" id="openPurchasesMenuItem" role="menuitem">Mis compras</button>
+        <button type="button" id="clientLogout" role="menuitem">Cerrar sesi&oacute;n</button>
+      </div>
+    </div>
+    <button class="cart-button" id="openCart" type="button" aria-label="Abrir carrito" title="Carrito">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6M10 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg>
+      <span id="cartCount">0</span>
+    </button>
   </div>
 </header>
 <main id="top">
@@ -87,7 +99,7 @@
         <div class="form-grid">
           <label>Nombre<input id="clientFirstName" required maxlength="100" autocomplete="given-name"></label>
           <label>Apellido<input id="clientLastName" required maxlength="100" autocomplete="family-name"></label>
-          <label>DNI (8 d&iacute;gitos)<input id="clientDni" required inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off"></label>
+          <label>DNI (8 d&iacute;gitos)<input id="clientDni" required data-digits-only inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off"></label>
           <label>Correo<input id="clientEmail" type="email" required maxlength="150" autocomplete="email"></label>
         </div>
         <label>Direcci&oacute;n (opcional)<input id="clientAddress" maxlength="500" autocomplete="street-address"></label>
@@ -96,7 +108,30 @@
         <button class="btn primary full" type="submit">Crear cuenta de cliente</button><p class="form-message" id="clientRegisterMsg"></p>
       </form>
     </div>
-    <div id="accountSignedIn" hidden><p id="accountWelcome"></p><button class="btn secondary full" id="clientLogout" type="button">Cerrar sesi&oacute;n</button></div>
+    <div id="accountSignedIn" hidden><p id="accountWelcome"></p><p class="account-hint">Usa el icono de tu cuenta para consultar tu perfil y tus compras.</p></div>
+  </div>
+</div>
+
+<div class="modal-wrap" id="profileModal" aria-hidden="true">
+  <div class="modal-card profile-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <button class="drawer-close" id="closeProfile" type="button" aria-label="Cerrar">&times;</button>
+    <span class="eyebrow">Tu cuenta MYF</span><h2 id="profileTitle">Mi perfil</h2>
+    <dl class="profile-details">
+      <div><dt>Nombre</dt><dd id="profileName"></dd></div>
+      <div><dt>Usuario</dt><dd id="profileUsername"></dd></div>
+      <div><dt>DNI</dt><dd id="profileDni"></dd></div>
+      <div><dt>Correo</dt><dd id="profileEmail"></dd></div>
+      <div><dt>Direcci&oacute;n</dt><dd id="profileAddress"></dd></div>
+    </dl>
+  </div>
+</div>
+
+<div class="modal-wrap" id="purchasesModal" aria-hidden="true">
+  <div class="modal-card purchases-card" role="dialog" aria-modal="true" aria-labelledby="purchasesTitle">
+    <button class="drawer-close" id="closePurchases" type="button" aria-label="Cerrar">&times;</button>
+    <span class="eyebrow">Seguimiento</span>
+    <div class="purchases-heading"><h2 id="purchasesTitle">Mis compras</h2><button class="text-button" id="refreshPurchases" type="button">Actualizar</button></div>
+    <div id="customerOrdersList" aria-live="polite"><p class="account-hint">Cargando tus pedidos...</p></div>
   </div>
 </div>
 
@@ -262,6 +297,7 @@
 
 <div class="toast" id="toast"></div>
 <script src="runtime-config.js"></script>
+<script src="numeric-inputs.js"></script>
 <script src="store.js"></script>
 </body>
 </html>

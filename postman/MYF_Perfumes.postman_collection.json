@@ -112,7 +112,7 @@
                                                 ],
                                      "body":  {
                                                   "mode":  "raw",
-                                                  "raw":  "{\"usuarioId\": 1, \"descuento\": 0, \"metodoPago\": \"YAPE\", \"items\": [{\"productoId\": 1, \"cantidad\": 1}]}"
+                                                  "raw":  "{\"descuento\": 0, \"metodoPago\": \"YAPE\", \"canal\": \"ADMIN\", \"cliente\": {\"nombre\": \"Ana\", \"apellido\": \"Perez\", \"dni\": \"12345678\", \"correo\": \"ana@example.com\", \"direccion\": null}, \"items\": [{\"productoId\": 1, \"presentacionId\": 1, \"cantidad\": 1}]}"
                                               },
                                      "url":  {
                                                  "raw":  "{{baseUrl}}/api/ventas",

@@ -5,7 +5,6 @@ body:
   type: json
   content: "{\r
 
-    \  \"usuarioId\": 1,\r
 
     \  \"descuento\": 0,\r
 
@@ -15,7 +14,7 @@ body:
 
     \  \"canal\": \"ADMIN\",\r
 
-    \  \"cliente\": null,\r
+    \  \"cliente\": {\"nombre\": \"Ana\", \"apellido\": \"Perez\", \"dni\": \"12345678\", \"correo\": \"ana@example.com\", \"direccion\": null},\r
 
     \  \"items\": [\r
 

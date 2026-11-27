@@ -68,6 +68,40 @@ class JwtGatewayFilterTest {
     }
 
     @Test
+    void clientCanListOwnOrdersAndGatewaySetsAuthenticatedUserId() {
+        JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/ventas/mis-pedidos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithRoles(List.of("CLIENTE")))
+                        .build());
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+
+        filter.filter(exchange, next -> {
+            forwarded.set(next);
+            return reactor.core.publisher.Mono.empty();
+        }).block();
+
+        assertThat(forwarded.get()).isNotNull();
+        assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-User-Id")).isEqualTo("42");
+        assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-User-Role")).isEqualTo("CLIENTE");
+    }
+
+    @Test
+    void adminCannotUseClientOrdersEndpoint() {
+        JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/ventas/mis-pedidos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithRoles(List.of("ADMIN")))
+                        .build());
+
+        filter.filter(exchange, next -> {
+            throw new AssertionError("El endpoint de compras del cliente no debe aceptar ADMIN");
+        }).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void publicCatalogAndCheckoutDoNotRequireToken() {
         JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
         ServerWebExchange catalog = MockServerWebExchange.from(

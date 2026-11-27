@@ -99,7 +99,7 @@ class VentaServiceTest {
         expectAvailableBottleAndInventory(5);
         VentaRequest request = new VentaRequest(new BigDecimal("200.00"), "YAPE",
                 "Prueba de descuento", "ADMIN", null,
-                java.util.List.of(new VentaRequest.Item(1L, 11L, 1)));
+                java.util.List.of(new VentaRequest.Item(1L, 11L, 1)), sampleCustomer());
 
         assertThatThrownBy(() -> service.crear(request, false, 8L))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -107,6 +107,41 @@ class VentaServiceTest {
 
         verify(ventaRepository, never()).save(any(Venta.class));
         verifyNoInteractions(rabbitTemplate);
+        restServer.verify();
+    }
+
+    @Test
+    void ventaAdministrativaRequiereDatosDelCliente() {
+        VentaRequest request = new VentaRequest(BigDecimal.ZERO, "EFECTIVO", null, "ADMIN", null, null,
+                java.util.List.of(new VentaRequest.Item(1L, 11L, 1)), null);
+
+        assertThatThrownBy(() -> service.crear(request, false, 8L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Debes ingresar los datos del cliente para registrar la venta");
+
+        verifyNoInteractions(ventaRepository, rabbitTemplate);
+        restServer.verify();
+    }
+
+    @Test
+    void ventaAdministrativaGuardaDatosDelComprador() {
+        stubRepositoriesForSuccessfulCreate();
+        expectAvailableBottleAndInventory(5);
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/salida"))
+                .andExpect(method(POST))
+                .andExpect(content().json("{\"cantidad\":1}", false))
+                .andRespond(withSuccess());
+        VentaRequest request = new VentaRequest(BigDecimal.ZERO, "EFECTIVO", null, "ADMIN", null, null,
+                java.util.List.of(new VentaRequest.Item(1L, 11L, 1)),
+                new VentaRequest.Cliente(" Ana ", " Perez ", "12345678", "ANA@example.com", "Ate"));
+
+        Venta venta = service.crear(request, false, 8L);
+
+        assertThat(venta.getClienteNombre()).isEqualTo("Ana");
+        assertThat(venta.getClienteApellido()).isEqualTo("Perez");
+        assertThat(venta.getClienteDni()).isEqualTo("12345678");
+        assertThat(venta.getClienteCorreo()).isEqualTo("ana@example.com");
+        assertThat(venta.getClienteDireccion()).isEqualTo("Ate");
         restServer.verify();
     }
 
@@ -262,6 +297,10 @@ class VentaServiceTest {
 
     private VentaRequest checkoutRequest(BigDecimal descuento, int cantidad) {
         return new VentaRequest(descuento, "YAPE", "Pedido de prueba", "WEB", "DELIVERY",
-                java.util.List.of(new VentaRequest.Item(1L, 11L, cantidad)));
+                java.util.List.of(new VentaRequest.Item(1L, 11L, cantidad)), null);
+    }
+
+    private VentaRequest.Cliente sampleCustomer() {
+        return new VentaRequest.Cliente("Ana", "Pérez", "12345678", "ana@example.com", null);
     }
 }

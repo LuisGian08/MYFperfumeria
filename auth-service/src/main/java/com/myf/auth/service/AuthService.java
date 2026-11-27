@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -78,9 +79,20 @@ public class AuthService {
     public List<UsuarioClienteResponse> clientes() {
         return users.findAll().stream()
                 .filter(user -> user.getRoles().stream().anyMatch(role -> "CLIENTE".equalsIgnoreCase(role.getNombre())))
-                .map(user -> new UsuarioClienteResponse(user.getId(), user.getNombre(), user.getApellido(), user.getDni(),
-                        user.getCorreo(), user.getDireccion(), user.getUsuario(),
-                        user.getRoles().stream().map(Rol::getNombre).sorted().toList()))
+                .map(this::clienteResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<UsuarioClienteResponse> clientePorDni(String dni) {
+        return users.findByDni(dni)
+                .filter(user -> user.getRoles().stream().anyMatch(role -> "CLIENTE".equalsIgnoreCase(role.getNombre())))
+                .map(this::clienteResponse);
+    }
+
+    private UsuarioClienteResponse clienteResponse(Usuario user) {
+        return new UsuarioClienteResponse(user.getId(), user.getNombre(), user.getApellido(), user.getDni(),
+                user.getCorreo(), user.getDireccion(), user.getUsuario(),
+                user.getRoles().stream().map(Rol::getNombre).sorted().toList());
     }
 }

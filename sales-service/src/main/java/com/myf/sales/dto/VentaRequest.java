@@ -13,6 +13,14 @@ public record VentaRequest(
         String canal,
         String tipoEntrega,
         String direccionEntrega,
-        @NotEmpty List<@Valid Item> items) {
+        @NotEmpty List<@Valid Item> items,
+        @Valid Cliente cliente) {
     public record Item(@NotNull Long productoId, Long presentacionId, @Min(1) int cantidad) {}
+
+    public record Cliente(
+            @NotBlank @Size(max = 100) String nombre,
+            @NotBlank @Size(max = 100) String apellido,
+            @NotBlank @Pattern(regexp = "^[0-9]{8}$", message = "El DNI debe tener exactamente 8 dígitos") String dni,
+            @NotBlank @Email @Size(max = 150) String correo,
+            @Size(max = 500) String direccion) {}
 }

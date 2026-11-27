@@ -20,6 +20,21 @@ public class Venta {
  @Column(name = "UsuarioId", nullable = false)
  private Long usuarioId;
 
+ @Column(name = "ClienteNombre", length = 100)
+ private String clienteNombre;
+
+ @Column(name = "ClienteApellido", length = 100)
+ private String clienteApellido;
+
+ @Column(name = "ClienteDni", length = 8)
+ private String clienteDni;
+
+ @Column(name = "ClienteCorreo", length = 150)
+ private String clienteCorreo;
+
+ @Column(name = "ClienteDireccion", length = 500)
+ private String clienteDireccion;
+
 
  @Column(name = "FechaVenta", nullable = false)
  private LocalDateTime fechaVenta = LocalDateTime.now();
@@ -94,6 +109,17 @@ public class Venta {
  public void setUsuarioId(Long usuarioId) {
   this.usuarioId = usuarioId;
  }
+
+ public String getClienteNombre() { return clienteNombre; }
+ public void setClienteNombre(String clienteNombre) { this.clienteNombre = clienteNombre; }
+ public String getClienteApellido() { return clienteApellido; }
+ public void setClienteApellido(String clienteApellido) { this.clienteApellido = clienteApellido; }
+ public String getClienteDni() { return clienteDni; }
+ public void setClienteDni(String clienteDni) { this.clienteDni = clienteDni; }
+ public String getClienteCorreo() { return clienteCorreo; }
+ public void setClienteCorreo(String clienteCorreo) { this.clienteCorreo = clienteCorreo; }
+ public String getClienteDireccion() { return clienteDireccion; }
+ public void setClienteDireccion(String clienteDireccion) { this.clienteDireccion = clienteDireccion; }
 
  public LocalDateTime getFechaVenta() {
   return fechaVenta;

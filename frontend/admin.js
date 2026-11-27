@@ -908,6 +908,7 @@ function renderInventory() {
                         <input
                             id="stock-${p.id}"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             value="${
             hasBottle
@@ -934,6 +935,7 @@ function renderInventory() {
                         <input
                             id="ml-${p.id}"
                             type="number"
+                            inputmode="numeric"
                             min="0"
                             value="${
             hasD
@@ -954,12 +956,12 @@ function renderInventory() {
 
                     <label>
                         Costo unitario UND
-                        <input id="cost-und-${p.id}" type="number" min="0" step="0.01" value="0" ${hasBottle ? '' : 'disabled'}>
+                        <input id="cost-und-${p.id}" type="number" inputmode="decimal" min="0" step="0.01" value="0" ${hasBottle ? '' : 'disabled'}>
                     </label>
 
                     <label>
                         Costo unitario ML
-                        <input id="cost-ml-${p.id}" type="number" min="0" step="0.01" value="0" ${hasD ? '' : 'disabled'}>
+                        <input id="cost-ml-${p.id}" type="number" inputmode="decimal" min="0" step="0.01" value="0" ${hasD ? '' : 'disabled'}>
                     </label>
 
                 </div>
@@ -1271,6 +1273,57 @@ function fillSalePresentations() {
 $('saleProduct').onchange =
     fillSalePresentations;
 
+let resolvedSaleCustomerDni = '';
+let lastSaleCustomerDni = '';
+
+$('saleClientDni').dataset.digitsOnly = '';
+$('saleClientDni').addEventListener('input', () => {
+  const dni = $('saleClientDni').value.trim();
+  if (lastSaleCustomerDni && dni !== lastSaleCustomerDni) {
+    $('saleClientName').value = '';
+    $('saleClientLastName').value = '';
+    $('saleClientEmail').value = '';
+    $('saleClientAddress').value = '';
+    resolvedSaleCustomerDni = '';
+  }
+  lastSaleCustomerDni = dni;
+  $('saleClientStatus').className = 'customer-lookup';
+  $('saleClientStatus').textContent = dni.length === 8
+      ? 'Al salir del campo se buscará el DNI.'
+      : 'Ingresa el DNI para buscar un cliente registrado.';
+});
+
+$('saleClientDni').addEventListener('blur', async () => {
+  const dni = $('saleClientDni').value.trim();
+  if (!/^\d{8}$/.test(dni)) return;
+
+  const status = $('saleClientStatus');
+  status.className = 'customer-lookup loading';
+  status.textContent = 'Buscando cliente...';
+
+  try {
+    const client = await req(`/api/clientes/dni/${encodeURIComponent(dni)}`);
+    if ($('saleClientDni').value.trim() !== dni) return;
+    $('saleClientName').value = client.nombre || '';
+    $('saleClientLastName').value = client.apellido || '';
+    $('saleClientEmail').value = client.correo || '';
+    $('saleClientAddress').value = client.direccion || '';
+    resolvedSaleCustomerDni = dni;
+    status.className = 'customer-lookup found';
+    status.textContent = 'Cliente registrado: datos cargados. Puedes corregirlos para esta venta.';
+  } catch (error) {
+    if ($('saleClientDni').value.trim() !== dni) return;
+    resolvedSaleCustomerDni = '';
+    if (error.message.includes('404')) {
+      status.className = 'customer-lookup not-found';
+      status.textContent = 'DNI no registrado. Completa nombre, apellido y correo; dirección es opcional.';
+      return;
+    }
+    status.className = 'customer-lookup';
+    status.textContent = `No se pudo consultar el DNI: ${error.message}`;
+  }
+});
+
 
 async function setupSale() {
 
@@ -1282,8 +1335,9 @@ async function setupSale() {
 }
 
 
-$('makeSale').onclick =
-    async () => {
+$('saleForm').onsubmit =
+    async event => {
+      event.preventDefault();
 
       const b =
           $('makeSale');
@@ -1309,6 +1363,14 @@ $('makeSale').onclick =
 
                     observacion:
                     $('saleNotes').value,
+
+                    cliente: {
+                      nombre: $('saleClientName').value.trim(),
+                      apellido: $('saleClientLastName').value.trim(),
+                      dni: $('saleClientDni').value.trim(),
+                      correo: $('saleClientEmail').value.trim(),
+                      direccion: $('saleClientAddress').value.trim() || null
+                    },
 
                     canal:
                         'ADMIN',
@@ -1339,6 +1401,11 @@ $('makeSale').onclick =
         $('saleMsg').textContent =
             `Venta ${d.numeroVenta} registrada · ${money(d.total)}`;
 
+        $('saleForm').reset();
+        resolvedSaleCustomerDni = '';
+        lastSaleCustomerDni = '';
+        $('saleClientStatus').className = 'customer-lookup';
+        $('saleClientStatus').textContent = 'Ingresa el DNI para buscar un cliente registrado.';
 
         toast(
             'Venta registrada'
@@ -1385,6 +1452,15 @@ async function loadOrders() {
           v.estadoPago ||
           (v.canal === 'ADMIN' ? 'PAGADO' : 'PENDIENTE');
       const authClient = v.usuarioId ? clientsById.get(Number(v.usuarioId)) : null;
+      const customerName = [v.clienteNombre, v.clienteApellido].filter(Boolean).join(' ');
+      const customerSummary = v.clienteDni
+          ? `${escapeHtml(customerName)} · DNI ${escapeHtml(v.clienteDni)}${v.clienteCorreo ? ` · ${escapeHtml(v.clienteCorreo)}` : ''}`
+          : authClient
+              ? `${escapeHtml(authClient.nombre)} ${escapeHtml(authClient.apellido)} · ${escapeHtml(authClient.correo)}`
+              : (v.usuarioId ? `Usuario #${escapeHtml(v.usuarioId)}` : 'Venta directa');
+      const customerAddress = v.clienteDireccion
+          ? `<div><small>Dirección del cliente</small><div>${escapeHtml(v.clienteDireccion)}</div></div>`
+          : '';
 
 
       // ======================================================
@@ -1511,13 +1587,12 @@ async function loadOrders() {
 
           <div>
 
-            <small>
-              Usuario ID
-            </small>
+            <small>Cliente</small>
 
             <div>
-              ${authClient ? `${authClient.nombre} ${authClient.apellido} · ${authClient.correo}` : (v.usuarioId ? `Usuario #${v.usuarioId}` : 'Venta directa')}
+              ${customerSummary}
             </div>
+            ${customerAddress}
 
           </div>
 
@@ -2111,9 +2186,12 @@ async function loadDashboard() {
     <div class="report-row"><span>${escapeHtml(row.tipoMovimiento)} · ${Number(row.cantidad || 0)} ${escapeHtml(row.unidad || '')}<br><small>${row.fechaMovimiento ? new Date(row.fechaMovimiento).toLocaleString() : ''} · Producto #${escapeHtml(row.productoId)} · Presentación #${escapeHtml(row.presentacionId || '—')} · Venta #${escapeHtml(row.referenciaVentaId || '—')} · ${escapeHtml(row.motivo || 'Sin motivo')}</small></span><b>${row.costoUnitario == null ? '—' : money(row.costoUnitario)}</b></div>
   `).join('') || '<p>Aún no hay movimientos registrados.</p>') : unavailable;
 
-  $('dashboardRecentSales').innerHTML = results[6].status === 'fulfilled' ? (saleRows.slice(0, 8).map(sale => `
-    <div class="report-row"><span>${escapeHtml(sale.numeroVenta)} · Usuario #${escapeHtml(sale.usuarioId)}<br><small>${sale.fechaVenta ? new Date(sale.fechaVenta).toLocaleString() : ''} · ${escapeHtml(sale.estado)} · ${escapeHtml(sale.estadoPago)} · ${escapeHtml(sale.canal)} · ${escapeHtml(sale.metodoPago)}</small></span><b>${money(sale.total)}</b></div>
-  `).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
+  $('dashboardRecentSales').innerHTML = results[6].status === 'fulfilled' ? (saleRows.slice(0, 8).map(sale => {
+    const customer = sale.clienteDni
+        ? `${[sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ')} · DNI ${sale.clienteDni}`
+        : `Usuario #${sale.usuarioId}`;
+    return `<div class="report-row"><span>${escapeHtml(sale.numeroVenta)} · ${escapeHtml(customer)}<br><small>${sale.fechaVenta ? new Date(sale.fechaVenta).toLocaleString() : ''} · ${escapeHtml(sale.estado)} · ${escapeHtml(sale.estadoPago)} · ${escapeHtml(sale.canal)} · ${escapeHtml(sale.metodoPago)}</small></span><b>${money(sale.total)}</b></div>`;
+  }).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
 
   const failures = results.filter(result => result.status === 'rejected').length;
   if (failures) toast(`${failures} sección(es) del dashboard no pudieron cargar`);

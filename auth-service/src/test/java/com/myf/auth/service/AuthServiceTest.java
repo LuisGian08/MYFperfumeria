@@ -66,4 +66,31 @@ class AuthServiceTest {
         verify(passwordEncoder).encode(request.password());
         verify(jwtService).create(captor.getValue());
     }
+
+    @Test
+    void lookupByDniReturnsRegisteredClientsButNotAdministrators() {
+        Usuario client = new Usuario();
+        client.setId(42L);
+        client.setNombre("Ana");
+        client.setApellido("Pérez");
+        client.setDni("12345678");
+        client.setCorreo("ana@example.com");
+        Rol clientRole = new Rol();
+        clientRole.setNombre("CLIENTE");
+        client.getRoles().add(clientRole);
+        when(repository.findByDni("12345678")).thenReturn(Optional.of(client));
+
+        var response = service.clientePorDni("12345678").orElseThrow();
+        assertThat(response.id()).isEqualTo(42L);
+        assertThat(response.nombre()).isEqualTo("Ana");
+        assertThat(response.apellido()).isEqualTo("Pérez");
+        assertThat(response.dni()).isEqualTo("12345678");
+        assertThat(response.correo()).isEqualTo("ana@example.com");
+
+        client.getRoles().clear();
+        Rol adminRole = new Rol();
+        adminRole.setNombre("ADMIN");
+        client.getRoles().add(adminRole);
+        assertThat(service.clientePorDni("12345678")).isEmpty();
+    }
 }
