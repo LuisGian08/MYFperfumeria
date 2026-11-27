@@ -9,6 +9,8 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import javax.crypto.SecretKey;
@@ -18,24 +20,30 @@ import java.util.List;
 
 @Component
 public class JwtGatewayFilter implements GlobalFilter, Ordered {
+    private static final Logger log = LoggerFactory.getLogger(JwtGatewayFilter.class);
     private final SecretKey key;
     private static final List<String> PUBLIC_PATHS = List.of(
-        "/api/auth/login", "/actuator/health", "/actuator/prometheus", "/swagger-ui", "/v3/api-docs");
+        "/api/auth/login", "/api/auth/register/cliente", "/actuator/health", "/actuator/prometheus", "/swagger-ui", "/v3/api-docs");
     public JwtGatewayFilter(@Value("${jwt.secret}") String secret){this.key=Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));}
     @Override public Mono<Void> filter(ServerWebExchange exchange,GatewayFilterChain chain){
         String path=exchange.getRequest().getURI().getPath();HttpMethod method=exchange.getRequest().getMethod();
         if(PUBLIC_PATHS.stream().anyMatch(path::startsWith)) return chain.filter(exchange);
         boolean publicProduct = path.equals("/api/productos") || path.matches("/api/productos/\\d+");
         if(HttpMethod.GET.equals(method)&&publicProduct) return chain.filter(exchange);
-        if(HttpMethod.POST.equals(method)&&path.equals("/api/ventas/checkout")) return chain.filter(exchange);
+        boolean clientCheckout=HttpMethod.POST.equals(method)&&path.equals("/api/ventas/checkout");
+        boolean clientOrderUpload=HttpMethod.POST.equals(method)&&path.matches("/api/ventas/\\d+/comprobante");
         String header=exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if(header==null||!header.startsWith("Bearer ")){exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);return exchange.getResponse().setComplete();}
         try{
             Claims claims=Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7)).getPayload();
             Object roles=claims.get("roles");
-            boolean isAdmin=roles instanceof Collection<?> values&&values.contains("ADMIN");
-            if(!isAdmin){exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);return exchange.getResponse().setComplete();}
-            ServerWebExchange mutated=exchange.mutate().request(b->b.header("X-User-Email",claims.getSubject()).header("X-User-Id",String.valueOf(claims.get("userId"))).header("X-User-Role","ADMIN")).build();
+            Collection<?> roleValues=roles instanceof Collection<?> values?values:List.of();
+            boolean isAdmin=roleValues.contains("ADMIN");
+            boolean isClient=roleValues.contains("CLIENTE");
+            boolean authorized=clientCheckout?isClient:(clientOrderUpload?(isClient||isAdmin):isAdmin);
+            if(!authorized){log.warn("Forbidden request method={} path={} roles={}", method, path, roleValues);exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);return exchange.getResponse().setComplete();}
+            String userRole=clientCheckout||clientOrderUpload&&isClient?"CLIENTE":"ADMIN";
+            ServerWebExchange mutated=exchange.mutate().request(b->b.headers(h->{h.remove("X-User-Email");h.remove("X-User-Id");h.remove("X-User-Role");h.set("X-User-Email",claims.getSubject());h.set("X-User-Id",String.valueOf(claims.get("userId")));h.set("X-User-Role",userRole);})).build();
             return chain.filter(mutated);
         }catch(Exception ex){exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);return exchange.getResponse().setComplete();}
     }

@@ -18,7 +18,9 @@ class JwtServiceTest {
     void tokenIncludesUserRolesForGatewayAuthorization() {
         Usuario user = new Usuario();
         user.setId(42L);
-        user.setEmail("admin@example.com");
+        user.setUsuario("admin");
+        user.setNombre("Admin");
+        user.setCorreo("admin@example.com");
         Rol admin = new Rol();
         admin.setNombre("ADMIN");
         user.getRoles().add(admin);

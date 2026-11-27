@@ -1,4 +1,8 @@
 $kind: http-request
-url: ""
+url: http://localhost:8080/api/admin/productos
 method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_1aq5}}"
 order: 7000

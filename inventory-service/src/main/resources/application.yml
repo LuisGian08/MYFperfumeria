@@ -7,7 +7,7 @@ spring:
     url: ${DB_URL:jdbc:sqlserver://localhost;instanceName=SQLEXPRESS;databaseName=MYF_Inventario_DB;integratedSecurity=true;encrypt=true;trustServerCertificate=true}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
       naming:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
     open-in-view: false
@@ -16,6 +16,12 @@ spring:
     port: ${RABBIT_PORT:5672}
     username: ${RABBIT_USER:guest}
     password: ${RABBIT_PASSWORD:guest}
+app:
+  datasource:
+    alert:
+      url: ${ALERT_DB_URL:jdbc:sqlserver://localhost;instanceName=SQLEXPRESS;databaseName=MYF_Alerta_DB;integratedSecurity=true;trustServerCertificate=true}
+      username: ${DB_USER:}
+      password: ${DB_PASSWORD:}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

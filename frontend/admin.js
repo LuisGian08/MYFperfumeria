@@ -1,7 +1,4 @@
-const API = window.MYF_API ||
-    ((location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-        ? 'http://localhost:8080'
-        : '');
+const API = window.MYF_API ?? '';
 
 function assetUrl(path) {
   if (!path) return '';
@@ -37,6 +34,9 @@ let orders = [];
 const $ = id => document.getElementById(id);
 
 const money = n => `S/ ${Number(n || 0).toFixed(2)}`;
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
 
 const authHeaders = () => ({
   'Content-Type': 'application/json',
@@ -130,25 +130,36 @@ $('login').onclick = async () => {
 
   try {
 
-    const r = await fetch(API + '/api/auth/login', {
+    const r = await fetch(API + '/api/auth/login/admin', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        email: $('email').value,
+        usuario: $('username').value,
         password: $('password').value
       })
     });
 
-    const d = await r.json();
-
-    if (!r.ok) {
-      throw new Error(d.error || 'Credenciales incorrectas');
+    const responseText = await r.text();
+    let d;
+    try {
+      d = responseText ? JSON.parse(responseText) : null;
+    } catch {
+      d = null;
     }
 
+    if (!r.ok) {
+      if (r.status >= 500 && !d) {
+        throw new Error(`Auth no está disponible (HTTP ${r.status}). Revisa docker compose logs auth gateway`);
+      }
+      throw new Error(d?.error || 'Credenciales incorrectas');
+    }
+
+    if (!Array.isArray(d.roles) || !d.roles.includes('ADMIN')) { throw new Error('Esta cuenta no tiene acceso administrativo'); }
+
     token = d.token;
-    userId = d.userId;
+    userId = d.id;
 
     localStorage.setItem('myf_token', token);
     localStorage.setItem('myf_user', userId);
@@ -254,12 +265,12 @@ function renderProducts() {
 
   $('productRows').innerHTML = products.map(p => {
 
-    const precios = (p.presentaciones || [{precio: p.precio}])
+    const precios = (p.presentaciones || [])
         .map(x => Number(x.precio));
 
     const desde = precios.length
         ? Math.min(...precios)
-        : Number(p.precio || 0);
+        : 0;
 
     return `
         <tr>
@@ -289,8 +300,8 @@ function renderProducts() {
 
             <td>
                 ${(p.presentaciones || []).map(x => `
-                    <span class="badge ${x.tipo === 'DECANT' ? 'decant' : ''}">
-                        ${x.tipo === 'DECANT' ? 'D' : 'B'}
+                    <span class="badge ${x.tipo.startsWith('DECANT_') ? 'decant' : ''}">
+                        ${x.tipo.startsWith('DECANT_') ? 'D' : 'B'}
                         ${Number(x.volumenMl)} ml
                     </span>
                 `).join('')}
@@ -336,10 +347,10 @@ $('newProduct').onclick = () => openProductForm();
 
 
 // ======================================================
-// MARCAS
+// MARCAS Y CATEGORÍAS
 // ======================================================
 
-$('newBrand').onclick = async () => {
+async function createBrandFromPrompt(selectInModal = false) {
 
   const nombre = prompt('Nombre de la nueva marca:');
 
@@ -349,7 +360,7 @@ $('newBrand').onclick = async () => {
 
   try {
 
-    await req('/api/marcas', {
+    const created = await req('/api/marcas', {
       method: 'POST',
       body: JSON.stringify({
         nombre: nombre.trim(),
@@ -360,31 +371,33 @@ $('newBrand').onclick = async () => {
 
     toast('Marca creada');
 
-    await loadProducts();
+    if (selectInModal) {
+      const currentCategory = $('pCategory').value;
+      brands = await req('/api/marcas');
+      fillCatalogSelects();
+      $('pBrand').value = created?.id || '';
+      $('pCategory').value = currentCategory;
+    } else {
+      await loadProducts();
+    }
 
   } catch (e) {
 
     toast(e.message);
   }
-};
+}
 
-
-// ======================================================
-// CATEGORÍAS
-// ======================================================
-
-$('newCategory').onclick = async () => {
+async function createCategoryFromPrompt(selectInModal = false) {
 
   const nombre = prompt('Nombre de la nueva categoría:');
 
   if (!nombre?.trim()) return;
 
-  const descripcion =
-      prompt('Descripción (opcional):') || '';
+  const descripcion = prompt('Descripción (opcional):') || '';
 
   try {
 
-    await req('/api/categorias', {
+    const created = await req('/api/categorias', {
       method: 'POST',
       body: JSON.stringify({
         nombre: nombre.trim(),
@@ -395,13 +408,26 @@ $('newCategory').onclick = async () => {
 
     toast('Categoría creada');
 
-    await loadProducts();
+    if (selectInModal) {
+      const currentBrand = $('pBrand').value;
+      categories = await req('/api/categorias');
+      fillCatalogSelects();
+      $('pCategory').value = created?.id || '';
+      $('pBrand').value = currentBrand;
+    } else {
+      await loadProducts();
+    }
 
   } catch (e) {
 
     toast(e.message);
   }
-};
+}
+
+$('newBrand').onclick = () => createBrandFromPrompt(false);
+$('newCategory').onclick = () => createCategoryFromPrompt(false);
+$('inlineNewBrand').onclick = () => createBrandFromPrompt(true);
+$('inlineNewCategory').onclick = () => createCategoryFromPrompt(true);
 
 
 // ======================================================
@@ -532,7 +558,6 @@ function openProductForm(id) {
   $('productId').value = '';
   $('pImage').value = '';
 
-  $('vBottle').checked = true;
   $('vBottleMl').value = 100;
 
   $('productFormMsg').textContent = '';
@@ -584,6 +609,9 @@ function openProductForm(id) {
 
     $('pDescription').value =
         p.descripcion || '';
+    $('pNotesTop').value = p.notasSalida || '';
+    $('pNotesHeart').value = p.notasCorazon || '';
+    $('pNotesBase').value = p.notasFondo || '';
 
 
     // Mostrar imagen existente
@@ -598,87 +626,12 @@ function openProductForm(id) {
     }
 
 
-    const configuraciones = [
-
-      [
-        'BOTELLA',
-        'vBottle',
-        'vBottleMl',
-        'vBottlePrice',
-        'vBottleCost'
-      ],
-
-      [
-        5,
-        'v5',
-        null,
-        'v5Price'
-      ],
-
-      [
-        10,
-        'v10',
-        null,
-        'v10Price'
-      ],
-
-      [
-        30,
-        'v30',
-        null,
-        'v30Price'
-      ]
-    ];
-
-
-    configuraciones.forEach(a => {
-
-      let pr;
-
-      if (a[0] === 'BOTELLA') {
-
-        pr =
-            (p.presentaciones || [])
-                .find(
-                    x => x.tipo === 'BOTELLA'
-                );
-
-      } else {
-
-        pr =
-            (p.presentaciones || [])
-                .find(
-                    x =>
-                        x.tipo === 'DECANT' &&
-                        Number(x.volumenMl) ===
-                        Number(a[0])
-                );
-      }
-
-
-      $(a[1]).checked = !!pr;
-
-
-      if (pr) {
-
-        if (a[2]) {
-
-          $(a[2]).value =
-              Number(pr.volumenMl);
-        }
-
-
-        $(a[3]).value =
-            Number(pr.precio);
-
-
-        if (a[4]) {
-
-          $(a[4]).value =
-              Number(pr.costo || 0);
-        }
-      }
-    });
+    const bottle = (p.presentaciones || []).find(x => x.tipo === 'BOTELLA');
+    const d10 = (p.presentaciones || []).find(x => x.tipo === 'DECANT_10ML');
+    const d5 = (p.presentaciones || []).find(x => x.tipo === 'DECANT_5ML');
+    if (bottle) { $('vBottleMl').value = Number(bottle.volumenMl); $('vBottlePrice').value = Number(bottle.precio); }
+    if (d10) $('v10Price').value = Number(d10.precio);
+    if (d5) $('v5Price').value = Number(d5.precio);
   }
 
 
@@ -695,80 +648,11 @@ $('productForm').onsubmit = async e => {
   e.preventDefault();
 
 
-  const prs = [];
-
-
-  // BOTELLA
-
-  if ($('vBottle').checked) {
-
-    prs.push({
-
-      tipo: 'BOTELLA',
-
-      volumenMl:
-          Number($('vBottleMl').value),
-
-      precio:
-          Number(
-              $('vBottlePrice').value || 0
-          ),
-
-      costo:
-          Number(
-              $('vBottleCost').value || 0
-          ),
-
-      activo: true
-    });
-  }
-
-
-  // DECANTS
-
-  for (
-      const [check, price, ml]
-      of [
-    ['v5', 'v5Price', 5],
-    ['v10', 'v10Price', 10],
-    ['v30', 'v30Price', 30]
-  ]
-      ) {
-
-    if ($(check).checked) {
-
-      prs.push({
-
-        tipo: 'DECANT',
-
-        volumenMl: ml,
-
-        precio:
-            Number(
-                $(price).value || 0
-            ),
-
-        costo: 0,
-
-        activo: true
-      });
-    }
-  }
-
-
-  if (!prs.length) {
-
-    $('productFormMsg').textContent =
-        'Activa al menos una presentación.';
-
-    return;
-  }
-
-
-  const main =
-      prs.find(
-          x => x.tipo === 'BOTELLA'
-      ) || prs[0];
+  const prs = [
+    {tipo:'BOTELLA', volumenMl:Number($('vBottleMl').value), precio:Number($('vBottlePrice').value)},
+    {tipo:'DECANT_10ML', volumenMl:10, precio:Number($('v10Price').value)},
+    {tipo:'DECANT_5ML', volumenMl:5, precio:Number($('v5Price').value)}
+  ];
 
 
   const body = {
@@ -791,23 +675,12 @@ $('productForm').onsubmit = async e => {
 
     descripcion:
         $('pDescription').value.trim(),
-
-    tipo:
-        main.tipo === 'BOTELLA'
-            ? 'PERFUME'
-            : 'DECANT',
-
-    volumenMl:
-    main.volumenMl,
+    notasSalida: $('pNotesTop').value.trim(),
+    notasCorazon: $('pNotesHeart').value.trim(),
+    notasFondo: $('pNotesBase').value.trim(),
 
     genero:
     $('pGender').value,
-
-    precio:
-    main.precio,
-
-    costo:
-        main.costo || 0,
 
     imagenUrl:
         $('pImage').value.trim() || null,
@@ -967,8 +840,7 @@ function renderInventory() {
             (p.presentaciones || [])
                 .some(
                     z =>
-                        z.tipo ===
-                        'DECANT'
+                        z.tipo.startsWith('DECANT_')
                 );
 
 
@@ -1052,27 +924,7 @@ function renderInventory() {
                     </label>
 
 
-                    <label>
-
-                        Mínimo
-
-                        <input
-                            id="min-${p.id}"
-                            type="number"
-                            min="0"
-                            value="${
-            hasBottle
-                ? x.stockMinimo
-                : 0
-        }"
-                            ${
-            hasBottle
-                ? ''
-                : 'disabled'
-        }
-                        >
-
-                    </label>
+                    <label>Mínimo backend<span>2 UND</span></label>
 
 
                     <label>
@@ -1098,26 +950,16 @@ function renderInventory() {
                     </label>
 
 
+                    <label>Mínimo backend<span>20 ML</span></label>
+
                     <label>
+                        Costo unitario UND
+                        <input id="cost-und-${p.id}" type="number" min="0" step="0.01" value="0" ${hasBottle ? '' : 'disabled'}>
+                    </label>
 
-                        Mín. ml
-
-                        <input
-                            id="mlmin-${p.id}"
-                            type="number"
-                            min="0"
-                            value="${
-            hasD
-                ? (x.volumenDecantMinimoMl || 20)
-                : 0
-        }"
-                            ${
-            hasD
-                ? ''
-                : 'disabled'
-        }
-                        >
-
+                    <label>
+                        Costo unitario ML
+                        <input id="cost-ml-${p.id}" type="number" min="0" step="0.01" value="0" ${hasD ? '' : 'disabled'}>
                     </label>
 
                 </div>
@@ -1262,8 +1104,7 @@ async function saveInventory(id) {
       (p?.presentaciones || [])
           .some(
               x =>
-                  x.tipo ===
-                  'DECANT'
+                  x.tipo.startsWith('DECANT_')
           );
 
 
@@ -1285,15 +1126,6 @@ async function saveInventory(id) {
                     )
                     : 0,
 
-            stockMinimo:
-                hasBottle
-                    ? Number(
-                        $(
-                            `min-${id}`
-                        ).value
-                    )
-                    : 0,
-
             volumenDecantMl:
                 hasD
                     ? Number(
@@ -1303,14 +1135,10 @@ async function saveInventory(id) {
                     )
                     : 0,
 
-            volumenDecantMinimoMl:
-                hasD
-                    ? Number(
-                        $(
-                            `mlmin-${id}`
-                        ).value || 20
-                    )
-                    : 0
+            costoUnitarioUnd: hasBottle ? Number($(`cost-und-${id}`).value || 0) : null,
+            costoUnitarioMl: hasD ? Number($(`cost-ml-${id}`).value || 0) : null,
+            usuarioId: userId,
+
           })
         }
     );
@@ -1369,6 +1197,12 @@ function renderMovements(m) {
           }
                     </td>
 
+                    <td>${x.presentacionId || '—'}</td>
+
+                    <td>${x.costoUnitario == null ? '—' : money(x.costoUnitario)}</td>
+
+                    <td>${x.referenciaVentaId || '—'}</td>
+
                     <td>
                         ${x.motivo || ''}
                     </td>
@@ -1379,7 +1213,7 @@ function renderMovements(m) {
 
       ||
 
-      '<tr><td colspan="5">Sin movimientos</td></tr>';
+      '<tr><td colspan="8">Sin movimientos</td></tr>';
 }
 
 
@@ -1467,9 +1301,6 @@ $('makeSale').onclick =
 
                   body: JSON.stringify({
 
-                    usuarioId:
-                    userId,
-
                     descuento:
                         0,
 
@@ -1537,7 +1368,12 @@ async function loadOrders() {
 
   try {
 
-    orders = await req('/api/ventas');
+    const [sales, authClients] = await Promise.all([
+      req('/api/ventas'),
+      req('/api/clientes')
+    ]);
+    orders = sales;
+    const clientsById = new Map(authClients.map(client => [Number(client.id), client]));
 
     $('ordersList').innerHTML = orders.map(v => {
 
@@ -1548,6 +1384,7 @@ async function loadOrders() {
       const estadoPago =
           v.estadoPago ||
           (v.canal === 'ADMIN' ? 'PAGADO' : 'PENDIENTE');
+      const authClient = v.usuarioId ? clientsById.get(Number(v.usuarioId)) : null;
 
 
       // ======================================================
@@ -1611,8 +1448,10 @@ async function loadOrders() {
 
               <div>
                 <strong>Entrega:</strong>
-                ${tipoEntrega}
+                ${escapeHtml(tipoEntrega)}
               </div>
+
+              ${v.direccionEntrega ? `<div><strong>Dirección de entrega:</strong> ${escapeHtml(v.direccionEntrega)}</div>` : ''}
 
               <div>
                 <strong>Método de pago:</strong>
@@ -1657,7 +1496,7 @@ async function loadOrders() {
               .map(d => `
                       ${d.nombreProducto}
                       ·
-                      ${d.tipoProducto}
+                      ${d.tipoPresentacion}
                       ${Number(d.volumenMl || 0)} ml
                       ×
                       ${d.cantidad}
@@ -1673,11 +1512,11 @@ async function loadOrders() {
           <div>
 
             <small>
-              Cliente ID
+              Usuario ID
             </small>
 
             <div>
-              ${v.clienteId || 'Venta directa'}
+              ${authClient ? `${authClient.nombre} ${authClient.apellido} · ${authClient.correo}` : (v.usuarioId ? `Usuario #${v.usuarioId}` : 'Venta directa')}
             </div>
 
           </div>
@@ -1875,16 +1714,16 @@ async function loadClients() {
 
                     <td>
                         <b>
-                            ${x.nombre}
+                            ${x.nombre} ${x.apellido || ''}
                         </b>
                     </td>
 
                     <td>
-                        ${x.telefono || '—'}
+                        ${x.dni || '—'}
                     </td>
 
                     <td>
-                        ${x.email || '—'}
+                        ${x.correo || '—'}
                     </td>
 
                     <td>
@@ -1939,20 +1778,15 @@ function renderAlerts(a, el) {
       (a || [])
           .map(x => `
 
-                <div class="alert-item ${
-              String(x.tipo).includes('SIN_')
-                  ? 'danger'
-                  : ''
-          }">
+                <div class="alert-item ${Number(x.stockActual) === 0 ? 'danger' : ''}">
 
                     <div>
 
                         <b>
                             ${
-              x.tipo.replaceAll(
-                  '_',
-                  ' '
-              )
+              x.tipo === 'STOCKDEBOTELLABAJO'
+                  ? 'Stock de botellas bajo'
+                  : 'Volumen bajo de decant'
           }
                         </b>
 
@@ -2209,123 +2043,80 @@ function statsHtml(d) {
 
 async function loadDashboard() {
 
-  try {
+  const endpoints = [
+    '/api/reportes/dashboard', '/api/inventario', '/api/alertas',
+    '/api/admin/productos', '/api/clientes', '/api/inventario/movimientos',
+    '/api/ventas', '/api/reportes/productos'
+  ];
+  const results = await Promise.allSettled(endpoints.map(path => req(path)));
+  const data = results.map(result => result.status === 'fulfilled' ? result.value : null);
+  const [dash, inv, alerts, catalog, clients, movements, sales, topProducts] = data;
+  const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
+  const list = value => Array.isArray(value) ? value : [];
+  const inventory = list(inv);
+  const alertRows = list(alerts);
+  const productRows = list(catalog);
+  const clientRows = list(clients);
+  const movementRows = list(movements);
+  const saleRows = list(sales);
+  const topRows = list(topProducts);
+  const inventoryTotal = inventory.reduce((sum, row) => ({
+    bottles: sum.bottles + Number(row.stockActual || 0),
+    ml: sum.ml + Number(row.volumenDecantMl || 0)
+  }), { bottles: 0, ml: 0 });
+  const activeProducts = productRows.filter(p => p.estado === 'ACTIVO').length;
+  const presentations = productRows.reduce((sum, p) => sum + list(p.presentaciones).length, 0);
+  const pendingAlerts = alertRows.filter(a => !['ATENDIDA', 'RESUELTA', 'CERRADA'].includes(String(a.estado || '').toUpperCase())).length;
+  const pendingOrders = saleRows.filter(v => ['PENDIENTE', 'CONFIRMADO', 'PREPARANDO', 'LISTO'].includes(String(v.estado || '').toUpperCase())).length;
+  const metric = (available, value) => available ? value : '—';
 
-    const [dash, inv, a] =
-        await Promise.all([
+  $('dashboardStats').innerHTML = dash ? `
+    <div class="stat"><small>Ventas hoy</small><strong>${Number(dash.ventasHoy || 0)}</strong></div>
+    <div class="stat"><small>Ingresos hoy</small><strong>${money(dash.ingresosHoy)}</strong></div>
+    <div class="stat"><small>Unidades vendidas hoy</small><strong>${Number(dash.unidadesHoy || 0)}</strong></div>
+    <div class="stat"><small>Botellas vendidas hoy</small><strong>${Number(dash.botellasHoy || 0)}</strong></div>
+    <div class="stat"><small>Decants vendidos hoy</small><strong>${Number(dash.decantsHoy || 0)}</strong></div>
+    <div class="stat"><small>Productos activos</small><strong>${metric(!!catalog, activeProducts)}</strong></div>
+    <div class="stat"><small>Clientes registrados</small><strong>${metric(!!clients, clientRows.length)}</strong></div>
+    <div class="stat"><small>Presentaciones registradas</small><strong>${metric(!!catalog, presentations)}</strong></div>
+    <div class="stat"><small>Botellas disponibles</small><strong>${metric(!!inv, inventoryTotal.bottles)}</strong></div>
+    <div class="stat"><small>Volumen para decants</small><strong>${metric(!!inv, `${inventoryTotal.ml} ml`)}</strong></div>
+    <div class="stat"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></div>
+    <div class="stat"><small>Pedidos pendientes</small><strong>${metric(!!sales, pendingOrders)}</strong></div>
+  ` : unavailable;
 
-          req(
-              '/api/reportes/dashboard'
-          ),
+  if (inv) inventories = inventory;
+  if (catalog) products = productRows;
 
-          req(
-              '/api/inventario'
-          ),
+  const attention = productRows.map(p => ({ p, i: invForFrom(inventory, p.id) }))
+    .filter(({ p, i }) => {
+      const prs = list(p.presentaciones);
+      const lowBottles = prs.some(z => z.tipo === 'BOTELLA') && Number(i.stockActual || 0) <= Number(i.stockMinimo ?? 2);
+      const lowMl = prs.some(z => String(z.tipo).startsWith('DECANT_')) && Number(i.volumenDecantMl || 0) <= Number(i.volumenDecantMinimoMl ?? 20);
+      return lowBottles || lowMl;
+    }).slice(0, 8);
+  $('dashboardInventory').innerHTML = !inv || !catalog ? unavailable : (attention.map(({ p, i }) => `
+    <div class="report-row"><span>${escapeHtml(p.nombre)}<br><small>${Number(i.stockActual || 0)} UND · ${Number(i.volumenDecantMl || 0)} ML</small></span>
+      <b>${Number(i.stockActual || 0) <= Number(i.stockMinimo ?? 2) ? 'Botellas bajas' : 'Volumen bajo'}</b></div>
+  `).join('') || '<p>Inventario sobre los mínimos establecidos.</p>');
 
-          req(
-              '/api/alertas'
-          )
-        ]);
+  if (alerts) renderAlerts(alertRows.slice(0, 5), $('dashboardAlerts'));
+  else $('dashboardAlerts').innerHTML = unavailable;
 
+  $('dashboardTopProducts').innerHTML = results[7].status === 'fulfilled' ? (topRows.slice(0, 6).map(row => `
+    <div class="report-row"><span>${escapeHtml(row.nombreProducto)}<br><small>${escapeHtml(row.tipoPresentacion)} · ${Number(row.volumenMl || 0)} ml · ${Number(row.cantidadVendida || 0)} unidades</small></span><b>${money(row.totalVendido)}</b></div>
+  `).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
 
-    $('dashboardStats').innerHTML =
-        statsHtml(dash);
+  $('dashboardMovements').innerHTML = results[5].status === 'fulfilled' ? (movementRows.slice(0, 6).map(row => `
+    <div class="report-row"><span>${escapeHtml(row.tipoMovimiento)} · ${Number(row.cantidad || 0)} ${escapeHtml(row.unidad || '')}<br><small>${row.fechaMovimiento ? new Date(row.fechaMovimiento).toLocaleString() : ''} · Producto #${escapeHtml(row.productoId)} · Presentación #${escapeHtml(row.presentacionId || '—')} · Venta #${escapeHtml(row.referenciaVentaId || '—')} · ${escapeHtml(row.motivo || 'Sin motivo')}</small></span><b>${row.costoUnitario == null ? '—' : money(row.costoUnitario)}</b></div>
+  `).join('') || '<p>Aún no hay movimientos registrados.</p>') : unavailable;
 
+  $('dashboardRecentSales').innerHTML = results[6].status === 'fulfilled' ? (saleRows.slice(0, 8).map(sale => `
+    <div class="report-row"><span>${escapeHtml(sale.numeroVenta)} · Usuario #${escapeHtml(sale.usuarioId)}<br><small>${sale.fechaVenta ? new Date(sale.fechaVenta).toLocaleString() : ''} · ${escapeHtml(sale.estado)} · ${escapeHtml(sale.estadoPago)} · ${escapeHtml(sale.canal)} · ${escapeHtml(sale.metodoPago)}</small></span><b>${money(sale.total)}</b></div>
+  `).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
 
-    inventories = inv;
-
-
-    if (!products.length) {
-
-      products =
-          await req(
-              '/api/admin/productos'
-          );
-    }
-
-
-    const attention =
-        products
-            .map(p => ({
-              p,
-              i: invForFrom(
-                  inv,
-                  p.id
-              )
-            }))
-            .filter(x => {
-
-              const prs =
-                  x.p.presentaciones || [];
-
-
-              const b =
-                  prs.some(
-                      z =>
-                          z.tipo ===
-                          'BOTELLA'
-                  )
-                  &&
-                  x.i.stockMinimo > 0
-                  &&
-                  x.i.stockActual <=
-                  x.i.stockMinimo;
-
-
-              const d =
-                  prs.some(
-                      z =>
-                          z.tipo ===
-                          'DECANT'
-                  )
-                  &&
-                  x.i.volumenDecantMinimoMl > 0
-                  &&
-                  x.i.volumenDecantMl <=
-                  x.i.volumenDecantMinimoMl;
-
-
-              return b || d;
-            })
-            .slice(0, 8);
-
-
-    $('dashboardInventory').innerHTML =
-        attention.map(x => `
-
-                <div class="report-row">
-
-                    <span>
-                        ${x.p.nombre}
-                    </span>
-
-                    <b>
-                        ${x.i.stockActual}
-                        u.
-                        ·
-                        ${x.i.volumenDecantMl}
-                        ml
-                    </b>
-
-                </div>
-
-            `).join('')
-
-        ||
-
-        '<p>Inventario en niveles normales.</p>';
-
-
-    renderAlerts(
-        a.slice(0, 5),
-        $('dashboardAlerts')
-    );
-
-
-  } catch (e) {
-
-    toast(e.message);
-  }
+  const failures = results.filter(result => result.status === 'rejected').length;
+  if (failures) toast(`${failures} sección(es) del dashboard no pudieron cargar`);
 }
 
 
@@ -2353,3 +2144,14 @@ function invForFrom(arr, id) {
 // ======================================================
 
 showApp();
+
+
+
+
+
+
+
+
+
+
+

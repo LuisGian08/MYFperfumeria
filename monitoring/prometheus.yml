@@ -6,34 +6,34 @@ scrape_configs:
   - job_name: auth-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: [host.docker.internal:8081]
+      - targets: [auth:8081]
         labels:
           application: auth-service
 
   - job_name: product-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: [host.docker.internal:8082]
+      - targets: [product:8082]
         labels:
           application: product-service
 
   - job_name: inventory-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: [host.docker.internal:8083]
+      - targets: [inventory:8083]
         labels:
           application: inventory-service
 
   - job_name: sales-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: [host.docker.internal:8084]
+      - targets: [sales:8084]
         labels:
           application: sales-service
 
   - job_name: gateway-service
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: [host.docker.internal:8080]
+      - targets: [gateway:8080]
         labels:
           application: gateway-service

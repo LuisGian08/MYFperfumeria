@@ -9,3 +9,6 @@ variables:
   - key: json_web_token_0arx
     secret: true
     disabled: false
+  - key: json_web_token_1aq5
+    secret: true
+    disabled: false

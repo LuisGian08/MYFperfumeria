@@ -1,7 +1,4 @@
-const API_BASE = window.MYF_API ||
-    ((location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-        ? 'http://localhost:8080'
-        : '');
+const API_BASE = window.MYF_API ?? '';
 
 const $ = id => document.getElementById(id);
 
@@ -95,13 +92,14 @@ async function get(path) {
 
 async function post(path, body) {
 
+  const headers = { 'Content-Type': 'application/json' };
+  if (storeToken) headers.Authorization = `Bearer ${storeToken}`;
+
   const r = await fetch(
       API_BASE + path,
       {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify(body)
       }
   );
@@ -128,6 +126,36 @@ async function post(path, body) {
 // CATÁLOGO
 // ======================================================
 
+let featuredProductIndex = 0;
+function renderFeaturedProduct() {
+  const featured = products.slice(0, 8);
+  if (!featured.length) return;
+  featuredProductIndex = (featuredProductIndex + featured.length) % featured.length;
+  const product = featured[featuredProductIndex];
+  const image = $('heroImage');
+  if (product.imagenUrl) {
+    image.src = assetUrl(product.imagenUrl);
+    image.alt = product.nombre;
+    image.hidden = false;
+  } else {
+    image.removeAttribute('src');
+    image.alt = product.nombre;
+    image.hidden = true;
+  }
+  $('heroName').textContent = product.nombre;
+  $('heroBrand').textContent = product.marca || 'MYF Perfumes';
+  $('heroFeature').dataset.productId = product.id;
+  $('heroDots').innerHTML = featured.map((item, index) =>
+    `<button type="button" class="hero-dot ${index === featuredProductIndex ? 'active' : ''}" data-feature-index="${index}" aria-label="Ver ${esc(item.nombre)}"></button>`
+  ).join('');
+  document.querySelectorAll('[data-feature-index]').forEach(dot => {
+    dot.onclick = () => { featuredProductIndex = Number(dot.dataset.featureIndex); renderFeaturedProduct(); };
+  });
+}
+$('heroPrev').onclick = () => { featuredProductIndex--; renderFeaturedProduct(); };
+$('heroNext').onclick = () => { featuredProductIndex++; renderFeaturedProduct(); };
+$('heroFeature').onclick = () => openProduct(Number($('heroFeature').dataset.productId));
+
 async function loadCatalog() {
 
   $('catalogProducts').innerHTML =
@@ -138,6 +166,7 @@ async function loadCatalog() {
     const ps = await get('/api/productos');
 
     products = ps || [];
+    renderFeaturedProduct();
 
     buildCatalogFilters();
     applyFilters();
@@ -227,7 +256,7 @@ function minPrice(p) {
 
   return a.length
       ? Math.min(...a)
-      : Number(p.precio || 0);
+      : 0;
 }
 
 
@@ -248,91 +277,45 @@ function formatPresentations(p) {
 
 
 function renderProducts() {
-
-  $('productCount').textContent =
-      `${filtered.length} ${
-          filtered.length === 1
-              ? 'producto'
-              : 'productos'
-      }`;
-
+  $('productCount').textContent = `${filtered.length} ${filtered.length === 1 ? 'perfume' : 'perfumes'}`;
   if (!filtered.length) {
-
-    $('catalogProducts').innerHTML =
-        '<div class="empty-state">No encontramos productos con esos filtros.</div>';
-
+    $('catalogProducts').innerHTML = '<div class="empty-state">No encontramos perfumes con esos filtros.</div>';
     return;
   }
-
-  $('catalogProducts').innerHTML =
-      filtered.map(p => {
-
-        const st =
-            productState(p);
-
-        return `
-
-                <article class="product-card">
-
-                    <span class="stock-pill ${st.level}">
-                        ${st.label}
-                    </span>
-
-                    <div
-                        class="product-media"
-                        data-open-product="${p.id}"
-                    >
-                        ${imgHtml(p)}
-                    </div>
-
-                    <div class="product-body">
-
-                        <div class="product-brand">
-                            ${esc(p.marca || 'MYF Perfumes')}
-                        </div>
-
-                        <div
-                            class="product-name"
-                            title="${esc(p.nombre)}"
-                        >
-                            ${esc(p.nombre)}
-                        </div>
-
-                        <div class="product-meta">
-                            ${esc(p.categoria || 'Perfumes')}
-                            ·
-                            ${esc(formatPresentations(p))}
-                        </div>
-
-                        <div class="product-price">
-                            Desde ${money(minPrice(p))}
-                        </div>
-
-                        <button
-                            class="product-action"
-                            data-open-product="${p.id}"
-                        >
-                            Ver opciones
-                        </button>
-
-                    </div>
-
-                </article>
-            `;
-
-      }).join('');
-
-  document
-      .querySelectorAll('[data-open-product]')
-      .forEach(x => {
-
-        x.onclick = () =>
-            openProduct(
-                Number(x.dataset.openProduct)
-            );
-      });
+  $('catalogProducts').innerHTML = filtered.map(p => {
+    const status = productState(p);
+    return `
+      <article class="product-card" data-open-product="${p.id}" tabindex="0" aria-label="Ver detalles de ${esc(p.nombre)}">
+        <span class="stock-pill ${status.level}">${status.label}</span>
+        <div class="product-media">${imgHtml(p)}</div>
+        <div class="product-body">
+          <div class="product-brand">${esc(p.marca || 'MYF Perfumes')}</div>
+          <h3 class="product-name" title="${esc(p.nombre)}">${esc(p.nombre)}</h3>
+          <div class="product-meta">${esc(p.categoria || 'Perfumes')} &middot; ${esc(p.genero || 'UNISEX')}</div>
+          <div class="product-price">Desde ${money(minPrice(p))}</div>
+          <button class="product-action" type="button" data-open-details="${p.id}">A\u00f1adir al carrito +</button>
+        </div>
+      </article>`;
+  }).join('');
+  document.querySelectorAll('.product-card[data-open-product]').forEach(card => {
+    card.addEventListener('click', event => {
+      if (event.target.closest('[data-open-details]')) return;
+      openProduct(Number(card.dataset.openProduct));
+    });
+    card.addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target === card) {
+        event.preventDefault();
+        openProduct(Number(card.dataset.openProduct));
+      }
+    });
+  });
+  document.querySelectorAll('[data-open-details]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      openProduct(Number(button.dataset.openDetails));
+    });
+  });
 }
-
 
 function applyFilters() {
 
@@ -348,10 +331,7 @@ function applyFilters() {
   const category =
       $('filterCategory').value;
 
-  const type =
-      $('filterType').value;
-
-  filtered =
+filtered =
       products.filter(p => {
 
         const prs =
@@ -379,85 +359,33 @@ function applyFilters() {
                 !category ||
                 p.categoria === category
             )
-
-            &&
-
-            (
-                !type ||
-                prs.some(
-                    x => x.tipo === type
-                )
-            )
-        );
+);
       });
 
   renderProducts();
 }
 
 
-[
-  'searchProduct',
-  'filterBrand',
-  'filterCategory',
-  'filterType'
-]
-    .forEach(id => {
-
-      $(id).addEventListener(
-          id === 'searchProduct'
-              ? 'input'
-              : 'change',
-          applyFilters
-      );
-    });
-
-
+['searchProduct', 'filterBrand', 'filterCategory'].forEach(id => {
+  $(id).addEventListener(id === 'searchProduct' ? 'input' : 'change', applyFilters);
+});
 $('clearFilters').onclick = () => {
-
   $('searchProduct').value = '';
   $('filterBrand').value = '';
   $('filterCategory').value = '';
-  $('filterType').value = '';
-
   applyFilters();
 };
-
-
+$('filterButton').setAttribute('aria-expanded', String(!window.matchMedia('(max-width: 760px)').matches));
 $('filterButton').onclick = () => {
-
-  $('filtersPanel')
-      .classList
-      .toggle('open');
+  const open = $('filtersPanel').classList.toggle('open');
+  $('filterButton').setAttribute('aria-expanded', String(open));
 };
-
-
 $('openSearch').onclick = () => {
-
   location.hash = 'catalogo';
-
-  setTimeout(
-      () =>
-          $('searchProduct').focus(),
-      300
-  );
+  $('filtersPanel').classList.add('open');
+  $('filterButton').setAttribute('aria-expanded', 'true');
+  setTimeout(() => $('searchProduct').focus(), 300);
 };
-
-
-document
-    .querySelector('[data-decant-filter]')
-    .onclick = e => {
-
-  e.preventDefault();
-
-  $('filterType').value =
-      'DECANT';
-
-  applyFilters();
-
-  location.hash =
-      'catalogo';
-};
-
 
 // ======================================================
 // DETALLE DEL PRODUCTO
@@ -532,6 +460,12 @@ $('closeProduct').onclick =
 $('productOverlay').onclick =
     closeProduct;
 
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('productPanel').classList.contains('open')) {
+    closeProduct();
+  }
+});
+
 
 function renderProductDetail() {
 
@@ -553,139 +487,34 @@ function renderProductDetail() {
           };
 
   $('productDetail').innerHTML = `
+    <div class="detail-media">${imgHtml(p)}</div>
+    <div class="detail-content">
+      <div class="product-brand">${esc(p.marca || 'MYF Perfumes')}</div>
+      <h2>${esc(p.nombre)}</h2>
+      <div class="detail-facts"><span>${esc(p.categoria || 'Perfumer\u00eda')}</span><span>${esc(p.genero || 'UNISEX')}</span>${p.codigo ? `<span>C\u00f3digo ${esc(p.codigo)}</span>` : ''}</div>
+      <p class="detail-description">${esc(p.descripcion || 'Una fragancia seleccionada para acompa\u00f1ar tu estilo.')}</p>
+      <div class="notes-grid">
+        <article><small>NOTAS DE SALIDA</small><p>${esc(p.notasSalida || 'Por descubrir')}</p></article>
+        <article><small>NOTAS DE CORAZ&Oacute;N</small><p>${esc(p.notasCorazon || 'Por descubrir')}</p></article>
+        <article><small>NOTAS DE FONDO</small><p>${esc(p.notasFondo || 'Por descubrir')}</p></article>
+      </div>
+      <h3 class="presentation-heading">Elige tu presentaci\u00f3n</h3>
+      <div class="presentation-list">
+        ${prs.map(pr => {
+          const available = availability(p, pr);
+          const selected = selectedPresentation && Number(selectedPresentation.id) === Number(pr.id);
+          const label = pr.tipo === 'BOTELLA' ? 'Botella completa' : `Decant de ${Number(pr.volumenMl)} ml`;
+          return `<button type="button" class="presentation-option ${selected ? 'selected' : ''} ${available.ok ? '' : 'disabled'}" data-pr="${pr.id}" ${available.ok ? '' : 'disabled'}><span><b>${esc(label)}</b><small>${Number(pr.volumenMl)} ml &middot; ${esc(available.label)}</small></span><strong>${money(pr.precio)}</strong></button>`;
+        }).join('')}
+      </div>
+      <div class="detail-buy">
+        <div class="qty-box"><button id="detailMinus" type="button" aria-label="Restar">&#8722;</button><b id="detailQty">${detailQty}</b><button id="detailPlus" type="button" aria-label="Sumar">+</button></div>
+        <button class="btn primary" id="addDetailCart" type="button" ${av.ok ? '' : 'disabled'}>A\u00f1adir al carrito &middot; ${selectedPresentation ? money(Number(selectedPresentation.precio) * detailQty) : ''}</button>
+      </div>
+    </div>
+  `;
 
-        <div class="detail-media">
-            ${imgHtml(p)}
-        </div>
 
-        <div class="detail-content">
-
-            <div class="product-brand">
-                ${esc(p.marca || 'MYF')}
-            </div>
-
-            <h2>
-                ${esc(p.nombre)}
-            </h2>
-
-            <div class="product-meta">
-                ${esc(p.categoria || 'Perfumes')}
-                ·
-                ${esc(formatPresentations(p))}
-            </div>
-
-            <p class="detail-description">
-                ${
-      esc(
-          p.descripcion ||
-          'Selecciona la presentación que prefieras y agrégala a tu carrito.'
-      )
-  }
-            </p>
-
-            <div class="presentation-list">
-
-                ${
-      prs.map(pr => {
-
-        const a =
-            availability(p, pr);
-
-        const sel =
-            selectedPresentation &&
-            Number(
-                selectedPresentation.id
-            ) ===
-            Number(pr.id);
-
-        return `
-
-                            <div
-                                class="presentation-option ${
-            sel
-                ? 'selected'
-                : ''
-        } ${
-            a.ok
-                ? ''
-                : 'disabled'
-        }"
-                                data-pr="${pr.id}"
-                            >
-
-                                <div>
-
-                                    <b>
-                                        ${
-            pr.tipo === 'BOTELLA'
-                ? 'Botella'
-                : 'Decant'
-        }
-                                        ·
-                                        ${Number(pr.volumenMl)} ml
-                                    </b>
-
-                                    <small>
-                                        ${a.label}
-                                    </small>
-
-                                </div>
-
-                                <strong>
-                                    ${money(pr.precio)}
-                                </strong>
-
-                            </div>
-                        `;
-
-      }).join('')
-  }
-
-            </div>
-
-            <div class="detail-stock">
-                ${esc(av.label)}
-            </div>
-
-            <div class="detail-buy">
-
-                <div class="qty-box">
-
-                    <button id="detailMinus">
-                        −
-                    </button>
-
-                    <b id="detailQty">
-                        ${detailQty}
-                    </b>
-
-                    <button id="detailPlus">
-                        +
-                    </button>
-
-                </div>
-
-                <button
-                    class="btn primary"
-                    id="addDetailCart"
-                    ${av.ok ? '' : 'disabled'}
-                >
-                    Agregar · ${
-      selectedPresentation
-          ? money(
-              Number(
-                  selectedPresentation.precio
-              ) *
-              detailQty
-          )
-          : ''
-  }
-                </button>
-
-            </div>
-
-        </div>
-    `;
 
 
   document
@@ -1099,6 +928,12 @@ $('checkoutButton').onclick = () => {
     return;
   }
 
+  if (!storeToken || !storeUser || !storeUser.roles?.includes('CLIENTE')) {
+    toast('Inicia sesión como cliente para finalizar la compra.');
+    openAccount();
+    return;
+  }
+
   closeCart();
 
   $('checkoutModal')
@@ -1163,6 +998,10 @@ function updateDeliveryFields() {
     addressInput.required =
         true;
 
+    if (!addressInput.value.trim() && storeUser?.direccion) {
+      addressInput.value = storeUser.direccion;
+    }
+
   } else {
 
     addressBox.style.display =
@@ -1170,9 +1009,6 @@ function updateDeliveryFields() {
 
     addressInput.required =
         false;
-
-    addressInput.value =
-        '';
   }
 }
 
@@ -1186,7 +1022,7 @@ if (deliverySelect) deliverySelect.onchange = () => {
 
 
 // ======================================================
-// MÉTODOS DE PAGO
+// MÃ‰TODOS DE PAGO
 // ======================================================
 
 function updatePaymentInfo() {
@@ -1652,6 +1488,11 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
         // DATOS DEL PEDIDO
         // ======================================================
 
+        const direccionEntrega =
+            tipoEntrega === 'DELIVERY'
+                ? $('customerAddress').value.trim()
+                : null;
+
         const body = {
 
             descuento: 0,
@@ -1662,36 +1503,14 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
             tipoEntrega:
             tipoEntrega,
 
+            direccionEntrega:
+            direccionEntrega,
+
             observacion:
             $('customerNotes').value,
 
             canal:
                 'WEB',
-
-            cliente: {
-
-                nombre:
-                    $('customerName')
-                        .value
-                        .trim(),
-
-                telefono:
-                    $('customerPhone')
-                        .value
-                        .trim(),
-
-                email:
-                    $('customerEmail')
-                        .value
-                        .trim() || null,
-
-                direccion:
-                    tipoEntrega === 'DELIVERY'
-                        ? $('customerAddress')
-                            .value
-                            .trim()
-                        : null
-            },
 
             items:
                 cart.map(x => ({
@@ -1718,6 +1537,11 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
                 '/api/ventas/checkout',
                 body
             );
+
+        if (direccionEntrega && storeUser) {
+            storeUser.direccion = direccionEntrega;
+            localStorage.setItem('myf_store_user', JSON.stringify(storeUser));
+        }
 
 
         // ======================================================
@@ -1752,6 +1576,7 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
                         `/api/ventas/${sale.id}/comprobante`,
                         {
                             method: 'POST',
+                            headers: { Authorization: `Bearer ${storeToken}` },
                             body: formData
                         }
                     );
@@ -1903,11 +1728,132 @@ function toast(msg) {
 }
 
 // ======================================================
+// CUENTA DE CLIENTE (solo storefront)
+// ======================================================
+
+let storeToken = localStorage.getItem('myf_store_token');
+let storeUser = null;
+try {
+  storeUser = JSON.parse(localStorage.getItem('myf_store_user') || 'null');
+} catch {
+  storeUser = null;
+}
+
+function renderStoreAccount() {
+  const signedIn = Boolean(storeToken && storeUser && Array.isArray(storeUser.roles) && storeUser.roles.includes('CLIENTE'));
+  $('accountForms').hidden = signedIn;
+  $('accountSignedIn').hidden = !signedIn;
+  $('accountTitle').textContent = signedIn ? 'Tu cuenta' : 'Mi cuenta';
+  $('accountWelcome').textContent = signedIn
+      ? `Hola, ${storeUser.nombre} ${storeUser.apellido}. Has iniciado sesi\u00f3n como cliente.`
+      : '';
+  $('openAccount').textContent = signedIn ? `Hola, ${storeUser.nombre}` : 'Iniciar sesi\u00f3n';
+  if (signedIn) {
+    const fullName = `${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim();
+    if ($('customerName')) $('customerName').value = fullName;
+    if ($('customerEmail')) $('customerEmail').value = storeUser.correo || '';
+    if ($('customerAddress')) $('customerAddress').value = storeUser.direccion || '';
+  }
+}
+
+function openAccount() {
+  renderStoreAccount();
+  $('accountModal').classList.add('open');
+  $('accountModal').setAttribute('aria-hidden', 'false');
+}
+
+function closeAccount() {
+  $('accountModal').classList.remove('open');
+  $('accountModal').setAttribute('aria-hidden', 'true');
+}
+
+function selectAccountForm(register) {
+  $('clientLoginForm').hidden = register;
+  $('clientRegisterForm').hidden = !register;
+  $('showClientLogin').classList.toggle('active', !register);
+  $('showClientRegister').classList.toggle('active', register);
+}
+
+function saveStoreSession(data) {
+  if (!Array.isArray(data.roles) || !data.roles.includes('CLIENTE')) {
+    throw new Error('Esta cuenta no tiene rol de cliente.');
+  }
+  storeToken = data.token;
+  storeUser = {
+    id: data.id,
+    usuario: data.usuario,
+    nombre: data.nombre,
+    apellido: data.apellido,
+    dni: data.dni,
+    correo: data.correo,
+    direccion: data.direccion,
+    roles: data.roles
+  };
+  localStorage.setItem('myf_store_token', storeToken);
+  localStorage.setItem('myf_store_user', JSON.stringify(storeUser));
+  renderStoreAccount();
+}
+
+$('openAccount').onclick = openAccount;
+$('closeAccount').onclick = closeAccount;
+$('accountModal').addEventListener('click', event => {
+  if (event.target === $('accountModal')) closeAccount();
+});
+$('showClientLogin').onclick = () => selectAccountForm(false);
+$('showClientRegister').onclick = () => selectAccountForm(true);
+
+$('clientLoginForm').onsubmit = async event => {
+  event.preventDefault();
+  $('clientLoginMsg').textContent = '';
+  try {
+    const data = await post('/api/auth/login/cliente', {
+      usuario: $('clientUsername').value.trim(),
+      password: $('clientPassword').value
+    });
+    saveStoreSession(data);
+    $('clientLoginForm').reset();
+  } catch (error) {
+    $('clientLoginMsg').textContent = error.message;
+  }
+};
+
+$('clientRegisterForm').onsubmit = async event => {
+  event.preventDefault();
+  $('clientRegisterMsg').textContent = '';
+  try {
+    const data = await post('/api/auth/register/cliente', {
+      nombre: $('clientFirstName').value.trim(),
+      apellido: $('clientLastName').value.trim(),
+      dni: $('clientDni').value.trim(),
+      correo: $('clientEmail').value.trim(),
+      direccion: $('clientAddress').value.trim() || null,
+      usuario: $('clientNewUsername').value.trim(),
+      password: $('clientNewPassword').value
+    });
+    saveStoreSession(data);
+    $('clientRegisterForm').reset();
+  } catch (error) {
+    $('clientRegisterMsg').textContent = error.message;
+  }
+};
+
+$('clientLogout').onclick = () => {
+  storeToken = null;
+  storeUser = null;
+  localStorage.removeItem('myf_store_token');
+  localStorage.removeItem('myf_store_user');
+  selectAccountForm(false);
+  renderStoreAccount();
+};
+
+// ======================================================
 // INICIAR
 // ======================================================
 
 updateDeliveryFields();
 updatePaymentInfo();
+renderStoreAccount();
 
 loadCatalog();
 renderCart();
+

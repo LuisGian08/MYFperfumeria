@@ -1,4 +1,4 @@
-package com.myf.inventory.dto;
+﻿package com.myf.inventory.dto;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -13,15 +13,16 @@ class InventarioRequestValidationTest {
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();
 
-            assertThat(validator.validate(new StockConfigRequest(-1, 0, 0, 0)))
+            assertThat(validator.validate(new StockConfigRequest(-1, 0, null, null, 1L)))
                     .extracting(violation -> violation.getPropertyPath().toString())
                     .contains("stockActual");
-            assertThat(validator.validate(new MovimientoRequest(-1, "Reposición", 1L, null)))
+            assertThat(validator.validate(new MovimientoRequest(-1, "ReposiciÃ³n", 1L, null, null, null)))
                     .extracting(violation -> violation.getPropertyPath().toString())
                     .contains("cantidad");
-            assertThat(validator.validate(new MovimientoDecantRequest(-1, "Ajuste", 1L, null)))
+            assertThat(validator.validate(new MovimientoDecantRequest(-1, "Ajuste", 1L, null, null, null)))
                     .extracting(violation -> violation.getPropertyPath().toString())
                     .contains("mililitros");
         }
     }
 }
+

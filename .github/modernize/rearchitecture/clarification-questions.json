@@ -1,0 +1,641 @@
+{
+  "schema": "clarification-questions/v1",
+  "generated_at": "2026-11-16T20:14:22Z",
+  "user_input": "Objetivo solicitado: que SOLO funcione el proyecto exterior del repositorio y eliminar el proyecto duplicado interior después de migrar sus cambios. Workspace root: C:\\Users\\Gian0\\Downloads\\MYF_Perfumes_Sistema_Final_2026 (2)\\MYF_Perfumes_Sistema_Final_2026. El proyecto interior es C:\\Users\\Gian0\\Downloads\\MYF_Perfumes_Sistema_Final_2026 (2)\\MYF_Perfumes_Sistema_Final_2026\\MYF_Perfumes_Sistema_Final_2026. El exterior debe quedar como raíz/canonical.\n\nContexto/evidencia: el Compose interior fue el que se levantó y se verificó con servicios Java 8080-8086 UP y APIs del catálogo 200; el Compose exterior tiene fallas previas por DB_URL no propagado a servicios, y el UI Chrome mostró errores de assets por frontends duplicados/posiblemente mezclados. Hay muchos cambios existentes sin commit tanto en el exterior como en el interior. Un `git status --short` anterior mostró cambios de pruebas unitarias, configuraciones de servicios, `docker-compose.integration.yml`, scripts de entorno temporal, monitoreo/Prometheus/Grafana y frontend/uploads en el interior, además de cambios propios del exterior. NO descartes ni sobrescribas cambios ya presentes; integra y conserva todo lo necesario para que el proyecto exterior funcione con las modificaciones previas. Mantén las tecnologías/arquitectura actuales.\n\nAlcance: inspecciona el repo completo y diferencias entre los dos árboles (POM, servicios, frontend, Dockerfiles/Compose, Swagger/OpenAPI, Prometheus/Grafana, pruebas/scripts/docs). Migra al exterior los cambios/recursos necesarios y armoniza sus rutas/configuración; el Compose exterior debe arrancar stack normal con conexiones correctas a `sqlserver:1433`, expone Swagger/OpenAPI para los servicios/gateway según patrones existentes, y mantiene Prometheus/Grafana y Compose de integración desechable si son parte del trabajo previo. Corrige el frontend para que HTML/JS/CSS correspondan a una única versión y evitar los errores en Chrome. Agrega/ajusta pruebas solo cuando sea necesario.\n\nReglas importantes: no borres la carpeta interior ni ningún dato hasta que hayas migrado y validado el exterior. La solicitud autoriza eliminar la carpeta interior, pero hazlo únicamente al final, tras comparar los contenidos, verificar que no queda algo sin migrar, ejecutar las validaciones disponibles y dejar el exterior como único proyecto ejecutable. Si hay un conflicto de cambios existentes o una decisión imposible de resolver sin riesgo, DETENTE y pregunta en lugar de eliminar/sobrescribir. No elimines volúmenes o datos persistentes de Docker. Usa el menor cambio coherente, no cambies tecnología. Ejecuta las pruebas/builds más pequeñas y una validación de Compose; reporta explícitamente cualquier limitación. No afirmes que servicios se ejecutan si no los has verificado.",
+  "title": "Consolidación del proyecto exterior canónico",
+  "assessment_snapshot": {
+    "intro": "La solicitud plantea consolidar en el árbol exterior un sistema brownfield Java/JavaScript, conservando el stack y los cambios existentes.",
+    "bullets": [
+      "El exterior contiene siete servicios Java, frontend, base de datos, Postman y uploads; el árbol interior duplicado contiene servicios, frontend y recursos de monitoreo.",
+      "El Compose interior se verificó previamente con servicios en 8080–8086 y APIs del catálogo con respuesta 200; el Compose exterior tuvo problemas de propagación de DB_URL.",
+      "Hay cambios sin commit en ambos árboles, incluidos pruebas, configuración, Compose de integración, scripts, frontend, Prometheus y Grafana.",
+      "Se requiere mantener OpenAPI/Swagger, Prometheus/Grafana y pruebas/Compose de integración donde correspondan, consolidar una sola versión del frontend y preservar datos/volúmenes."
+    ]
+  },
+  "proposed_outcome": "Dejar el árbol exterior como proyecto canónico y único ejecutable, conservar la arquitectura y tecnologías actuales, integrar sin pérdida los cambios pertinentes del árbol interior, y eliminar el duplicado solo después de comparar, validar y confirmar que no quedan recursos por migrar.",
+  "scope": [
+    "frontend",
+    "backend",
+    "generic"
+  ],
+  "status": "answered",
+  "questions": [
+    {
+      "id": "F1",
+      "kit": "frontend",
+      "field": "target.framework",
+      "title": "Framework frontend objetivo",
+      "question": "¿Qué framework frontend y versión mayor deben quedar en el proyecto exterior? Puede indicar que se conserve exactamente el framework y la versión actuales, si esa es la decisión.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Conservar el framework y la versión actuales del proyecto exterior",
+      "default": null,
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar el framework y la versión actuales del proyecto exterior",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar el framework y la versión actuales del proyecto exterior",
+          "label": "Conservar el framework y la versión actuales del proyecto exterior"
+        },
+        {
+          "value": "React 18",
+          "label": "React 18"
+        },
+        {
+          "value": "Vue 3",
+          "label": "Vue 3"
+        },
+        {
+          "value": "Angular 17",
+          "label": "Angular 17"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F2",
+      "kit": "frontend",
+      "field": "target.component_library",
+      "title": "Librería de interfaz",
+      "question": "¿Qué librería de componentes/UI y versión mayor debe usar el frontend exterior? Si no se debe cambiar la interfaz tecnológica, indique el nombre y versión actuales que deben conservarse.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Conservar la librería y versión actuales del proyecto exterior",
+      "default": null,
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar la librería y versión actuales del proyecto exterior",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar la librería y versión actuales del proyecto exterior",
+          "label": "Conservar la librería y versión actuales del proyecto exterior"
+        },
+        {
+          "value": "shadcn/ui",
+          "label": "shadcn/ui"
+        },
+        {
+          "value": "MUI v5",
+          "label": "Material UI v5"
+        },
+        {
+          "value": "Ant Design v5",
+          "label": "Ant Design v5"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F3",
+      "kit": "frontend",
+      "field": "visual.screenshots",
+      "title": "Referencias visuales",
+      "question": "¿Qué capturas/grabaciones o URL de entorno representan la interfaz que debe conservarse o corregirse? Adjunte rutas, enlaces o indique que no hay referencias disponibles.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": null,
+      "default": null,
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "no hay referencias disponibles",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text"
+    },
+    {
+      "id": "F4",
+      "kit": "frontend",
+      "field": "visual.design_system",
+      "title": "Sistema de diseño",
+      "question": "¿Qué referencia define colores, tipografía, espaciado y estilo de la interfaz exterior? Puede indicar que se iguale la interfaz existente usando sus tokens/CSS.",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "Igualar la interfaz existente usando las propiedades/tokens CSS actuales",
+      "default": "match existing pixel-by-pixel using extracted CSS custom properties",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Igualar la interfaz existente usando las propiedades/tokens CSS actuales",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Igualar la interfaz existente usando las propiedades/tokens CSS actuales",
+          "label": "Igualar la interfaz existente usando las propiedades/tokens CSS actuales"
+        },
+        {
+          "value": "Usar un sistema de diseño documentado (indicar enlace o ruta)",
+          "label": "Usar un sistema de diseño documentado (indicar enlace o ruta)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F5",
+      "kit": "frontend",
+      "field": "compliance.accessibility",
+      "title": "Accesibilidad",
+      "question": "¿Qué estándar de accesibilidad debe cumplir el frontend?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "WCAG 2.1 AA",
+      "default": "WCAG 2.1 AA",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "WCAG 2.1 AA",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "WCAG 2.1 AA",
+          "label": "WCAG 2.1 AA"
+        },
+        {
+          "value": "WCAG 2.2 AA",
+          "label": "WCAG 2.2 AA"
+        },
+        {
+          "value": "Section 508",
+          "label": "Section 508"
+        },
+        {
+          "value": "No requerido",
+          "label": "No requerido"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F6",
+      "kit": "frontend",
+      "field": "compatibility.browsers",
+      "title": "Navegadores objetivo",
+      "question": "¿Qué navegadores y versiones deben ser compatibles?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "Evergreen: últimas 2 versiones de Chrome, Firefox, Safari y Edge",
+      "default": "modern evergreen (Chrome, Firefox, Safari, Edge — latest 2 major versions)",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "modern evergreen (Chrome, Firefox, Safari, Edge — latest 2 major versions)",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Evergreen: últimas 2 versiones de Chrome, Firefox, Safari y Edge",
+          "label": "Evergreen: últimas 2 versiones de Chrome, Firefox, Safari y Edge"
+        },
+        {
+          "value": "Chrome (indicar versión)",
+          "label": "Chrome (indicar versión)"
+        },
+        {
+          "value": "Lista personalizada (indicar navegadores/versiones)",
+          "label": "Lista personalizada (indicar navegadores/versiones)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F7",
+      "kit": "frontend",
+      "field": "responsive.breakpoints",
+      "title": "Diseño adaptable",
+      "question": "¿Qué estrategia responsive o breakpoints deben conservarse/implementarse?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Conservar los breakpoints existentes detectados y priorizar móvil",
+      "default": "mobile-first using existing breakpoints detected from codebase",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar los breakpoints existentes detectados y priorizar móvil",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar los breakpoints existentes detectados y priorizar móvil",
+          "label": "Conservar los breakpoints existentes detectados y priorizar móvil"
+        },
+        {
+          "value": "Solo escritorio",
+          "label": "Solo escritorio"
+        },
+        {
+          "value": "Breakpoints personalizados (indicar)",
+          "label": "Breakpoints personalizados (indicar)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F8",
+      "kit": "frontend",
+      "field": "i18n.locales",
+      "title": "Idiomas",
+      "question": "¿Qué idiomas/locales entran en el alcance?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": "Conservar los idiomas actuales y la librería i18n existente",
+      "default": "preserve current locales; keep existing i18n library if present",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar los idiomas actuales y la librería i18n existente",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar los idiomas actuales y la librería i18n existente",
+          "label": "Conservar los idiomas actuales y la librería i18n existente"
+        },
+        {
+          "value": "No aplica",
+          "label": "No aplica"
+        },
+        {
+          "value": "Especificar locales",
+          "label": "Especificar locales"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F9",
+      "kit": "frontend",
+      "field": "state_mgmt.preference",
+      "title": "Gestión de estado",
+      "question": "¿Qué estrategia de estado del cliente debe seguir el frontend?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": "Conservar el patrón existente; si no es identificable, usar el mínimo necesario",
+      "default": "preserve existing pattern if identifiable; otherwise recommend minimal (component state + server-state library)",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar el patrón existente; si no es identificable, usar el mínimo necesario",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar el patrón existente; si no es identificable, usar el mínimo necesario",
+          "label": "Conservar el patrón existente; si no es identificable, usar el mínimo necesario"
+        },
+        {
+          "value": "Estado de componentes y estado de servidor únicamente",
+          "label": "Estado de componentes y estado de servidor únicamente"
+        },
+        {
+          "value": "Especificar librería",
+          "label": "Especificar librería"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F10",
+      "kit": "frontend",
+      "field": "routing.preference",
+      "title": "Enrutamiento",
+      "question": "¿Qué librería/estrategia de rutas debe usar el frontend exterior?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": "Conservar el enrutamiento existente",
+      "default": "use the de-facto router for the chosen target framework",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar el enrutamiento existente",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar el enrutamiento existente",
+          "label": "Conservar el enrutamiento existente"
+        },
+        {
+          "value": "Usar el enrutador habitual del framework actual",
+          "label": "Usar el enrutador habitual del framework actual"
+        },
+        {
+          "value": "Especificar librería/estrategia",
+          "label": "Especificar librería/estrategia"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B1",
+      "kit": "backend",
+      "field": "target.framework",
+      "title": "Framework backend objetivo",
+      "question": "¿Qué framework backend y versión mayor deben quedar en el proyecto exterior? Puede indicar que se conserve exactamente el framework y la versión actuales.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Conservar el framework y versión actuales del backend exterior",
+      "default": null,
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar el framework y versión actuales del backend exterior",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar el framework y versión actuales del backend exterior",
+          "label": "Conservar el framework y versión actuales del backend exterior"
+        },
+        {
+          "value": "Spring Boot (indicar versión)",
+          "label": "Spring Boot (indicar versión)"
+        },
+        {
+          "value": "Otro framework actual (indicar nombre y versión)",
+          "label": "Otro framework actual (indicar nombre y versión)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B2",
+      "kit": "backend",
+      "field": "api.contract_preservation",
+      "title": "Compatibilidad de APIs",
+      "question": "¿Qué política debe aplicarse a las APIs existentes (rutas, payloads y códigos de estado) durante la consolidación?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "must preserve",
+      "default": "must preserve",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "must preserve",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "must preserve",
+          "label": "Preservar todas las APIs existentes sin cambios"
+        },
+        {
+          "value": "can break with versioning",
+          "label": "Permitir cambios con versionado nuevo y conservar/deprecar rutas anteriores"
+        },
+        {
+          "value": "can break",
+          "label": "Permitir cambios incompatibles"
+        },
+        {
+          "value": "partial: indicar endpoints",
+          "label": "Preservar endpoints específicos (detallar)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B3",
+      "kit": "backend",
+      "field": "data.migration_strategy",
+      "title": "Estrategia de datos",
+      "question": "¿Qué estrategia debe usarse para la base de datos y los datos persistentes durante la consolidación?",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "no migration",
+      "default": "TBD / assess in research phase",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "no migration",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "in-place",
+          "label": "Mantener la misma base/esquema; cambios in-place"
+        },
+        {
+          "value": "dual-write",
+          "label": "Nuevo esquema en paralelo con sincronización temporal"
+        },
+        {
+          "value": "new schema",
+          "label": "Nuevo esquema y migración ETL"
+        },
+        {
+          "value": "no migration",
+          "label": "No migrar ni alterar la base de datos"
+        },
+        {
+          "value": "TBD / assess in research phase",
+          "label": "Determinarlo durante la fase de investigación"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B4",
+      "kit": "backend",
+      "field": "auth.framework",
+      "title": "Autenticación y autorización",
+      "question": "¿Qué framework/política de autenticación debe conservarse o aplicarse?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "Conservar el mecanismo de autenticación existente y detectarlo en el código",
+      "default": "preserve existing auth mechanism; detect from codebase",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Conservar el mecanismo de autenticación existente y detectarlo en el código",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Conservar el mecanismo de autenticación existente y detectarlo en el código",
+          "label": "Conservar el mecanismo de autenticación existente y detectarlo en el código"
+        },
+        {
+          "value": "Spring Security (indicar versión)",
+          "label": "Spring Security (indicar versión)"
+        },
+        {
+          "value": "Otro mecanismo/política (indicar)",
+          "label": "Otro mecanismo/política (indicar)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B5",
+      "kit": "backend",
+      "field": "nfr.sla",
+      "title": "Objetivos de servicio",
+      "question": "¿Qué SLA/objetivos no funcionales deben preservarse?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Igualar la línea base de producción actual, sin regresiones",
+      "default": "match current production baseline; no regression",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Igualar la línea base de producción actual, sin regresiones",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Igualar la línea base de producción actual, sin regresiones",
+          "label": "Igualar la línea base de producción actual, sin regresiones"
+        },
+        {
+          "value": "Especificar latencia, rendimiento y disponibilidad",
+          "label": "Especificar latencia, rendimiento y disponibilidad"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "G1",
+      "kit": "generic",
+      "field": "success.definition",
+      "title": "Definición de éxito",
+      "question": "¿Qué resultado verificable define que esta consolidación está terminada?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": null,
+      "default": "feature parity with the current system; all existing user-facing behaviors preserved",
+      "prefilled": true,
+      "prefilled_value": "El árbol exterior queda como única raíz/proyecto ejecutable; conserva los cambios necesarios y funciona con sus servicios, APIs, frontend, monitoreo e integración validados antes de eliminar el duplicado interior.",
+      "answer": {
+        "value": "El árbol exterior queda como única raíz/proyecto ejecutable; conserva los cambios necesarios y funciona con sus servicios, APIs, frontend, monitoreo e integración validados antes de eliminar el duplicado interior.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text"
+    },
+    {
+      "id": "G2",
+      "kit": "generic",
+      "field": "out_of_scope",
+      "title": "Límites de alcance",
+      "question": "¿Qué componentes o cambios deben quedar explícitamente fuera del alcance?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "Ninguna exclusión adicional; inferir límites desde la estructura del proyecto",
+      "default": "no explicit exclusions; agent will infer from project structure",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "Ninguna exclusión adicional; inferir límites desde la estructura del proyecto",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Ninguna exclusión adicional; inferir límites desde la estructura del proyecto",
+          "label": "Ninguna exclusión adicional; inferir límites desde la estructura del proyecto"
+        },
+        {
+          "value": "Indicar exclusiones adicionales",
+          "label": "Indicar exclusiones adicionales"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "G3",
+      "kit": "generic",
+      "field": "existing_tests.posture",
+      "title": "Política de pruebas existentes",
+      "question": "¿Qué política de aprobación aplica a las pruebas existentes tras la consolidación?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "must pass",
+      "default": "must pass",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "must pass",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "must pass",
+          "label": "Deben pasar todas las pruebas existentes"
+        },
+        {
+          "value": "can rewrite",
+          "label": "Pueden reemplazarse por cobertura equivalente"
+        },
+        {
+          "value": "ignore",
+          "label": "Ignorar la suite existente y crear pruebas nuevas"
+        },
+        {
+          "value": "partial: indicar suites",
+          "label": "Deben pasar suites especificadas (detallar)"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "G5",
+      "kit": "generic",
+      "field": "constraints.additional",
+      "title": "Restricciones adicionales",
+      "question": "¿Hay requisitos, exclusiones, dependencias, reglas de cumplimiento u otras restricciones no cubiertas arriba?",
+      "importance": "optional",
+      "impact": 3,
+      "recommended": null,
+      "default": "None beyond the decisions listed in this specification.",
+      "prefilled": true,
+      "prefilled_value": "None beyond the decisions listed in this specification.",
+      "answer": {
+        "value": "None beyond the decisions listed in this specification.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text"
+    }
+  ]
+}

@@ -6,10 +6,13 @@ COPY auth-service/pom.xml auth-service/pom.xml
 COPY product-service/pom.xml product-service/pom.xml
 COPY inventory-service/pom.xml inventory-service/pom.xml
 COPY sales-service/pom.xml sales-service/pom.xml
-COPY alert-service/pom.xml alert-service/pom.xml
-COPY report-service/pom.xml report-service/pom.xml
 COPY inventory-service/src inventory-service/src
-RUN mvn -q -pl inventory-service -am package -DskipTests
+COPY alert-service/src/main/java/com/myf/alert/controller inventory-service/src/main/java/com/myf/alert/controller
+COPY alert-service/src/main/java/com/myf/alert/entity inventory-service/src/main/java/com/myf/alert/entity
+COPY alert-service/src/main/java/com/myf/alert/event inventory-service/src/main/java/com/myf/alert/event
+COPY alert-service/src/main/java/com/myf/alert/repository inventory-service/src/main/java/com/myf/alert/repository
+COPY alert-service/src/main/java/com/myf/alert/service inventory-service/src/main/java/com/myf/alert/service
+RUN mvn -q -pl inventory-service -am package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app

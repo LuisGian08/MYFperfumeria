@@ -27,7 +27,18 @@ public class CatalogoController {
 
     @PostMapping("/api/categorias")
     @Operation(summary = "Crear categoría", security = @SecurityRequirement(name = "bearerAuth"))
-    public Categoria crearCategoria(@RequestBody Categoria x) { return categorias.save(x); }
+    public ResponseEntity<?> crearCategoria(@RequestBody Categoria x) {
+        if (x.getNombre() == null || x.getNombre().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "El nombre de la categoría es obligatorio"));
+        }
+        x.setNombre(x.getNombre().trim());
+        if (x.getEstado() == null || x.getEstado().isBlank()) x.setEstado("ACTIVO");
+        try {
+            return ResponseEntity.ok(categorias.save(x));
+        } catch (Exception e) {
+            return ResponseEntity.status(409).body(Map.of("error", "La categoría ya existe o no pudo guardarse"));
+        }
+    }
 
     @PutMapping("/api/categorias/{id}")
     @Operation(summary = "Actualizar categoría", security = @SecurityRequirement(name = "bearerAuth"))
@@ -46,7 +57,18 @@ public class CatalogoController {
 
     @PostMapping("/api/marcas")
     @Operation(summary = "Crear marca", security = @SecurityRequirement(name = "bearerAuth"))
-    public Marca crearMarca(@RequestBody Marca x) { return marcas.save(x); }
+    public ResponseEntity<?> crearMarca(@RequestBody Marca x) {
+        if (x.getNombre() == null || x.getNombre().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "El nombre de la marca es obligatorio"));
+        }
+        x.setNombre(x.getNombre().trim());
+        if (x.getEstado() == null || x.getEstado().isBlank()) x.setEstado("ACTIVO");
+        try {
+            return ResponseEntity.ok(marcas.save(x));
+        } catch (Exception e) {
+            return ResponseEntity.status(409).body(Map.of("error", "La marca ya existe o no pudo guardarse"));
+        }
+    }
 
     @PutMapping("/api/marcas/{id}")
     @Operation(summary = "Actualizar marca", security = @SecurityRequirement(name = "bearerAuth"))

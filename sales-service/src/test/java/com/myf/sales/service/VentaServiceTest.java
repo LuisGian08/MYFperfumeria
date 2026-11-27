@@ -2,10 +2,8 @@ package com.myf.sales.service;
 
 import com.myf.sales.config.RabbitConfig;
 import com.myf.sales.dto.VentaRequest;
-import com.myf.sales.entity.Cliente;
 import com.myf.sales.entity.DetalleVenta;
 import com.myf.sales.entity.Venta;
-import com.myf.sales.repository.ClienteRepository;
 import com.myf.sales.repository.VentaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,8 +41,6 @@ class VentaServiceTest {
     @Mock
     private VentaRepository ventaRepository;
     @Mock
-    private ClienteRepository clienteRepository;
-    @Mock
     private RabbitTemplate rabbitTemplate;
 
     private MockRestServiceServer restServer;
@@ -54,7 +50,7 @@ class VentaServiceTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         restServer = MockRestServiceServer.bindTo(builder).build();
-        service = new VentaService(ventaRepository, clienteRepository, builder, rabbitTemplate,
+        service = new VentaService(ventaRepository, builder, rabbitTemplate,
                 JsonMapper.builder().build(), PRODUCT_URL, INVENTORY_URL);
     }
 
@@ -67,7 +63,7 @@ class VentaServiceTest {
                 .andExpect(content().json("{\"cantidad\":2}", false))
                 .andRespond(withSuccess());
 
-        Venta venta = service.crear(checkoutRequest(new BigDecimal("999.00"), 2), true);
+        Venta venta = service.crear(checkoutRequest(new BigDecimal("999.00"), 2), true, 7L);
 
         assertThat(venta.getSubtotal()).isEqualByComparingTo("160.00");
         assertThat(venta.getDescuento()).isEqualByComparingTo("0");
@@ -89,12 +85,11 @@ class VentaServiceTest {
     void checkoutConStockInsuficienteNoGuardaVentaNiDescuentaInventario() {
         expectAvailableBottleAndInventory(1);
 
-        assertThatThrownBy(() -> service.crear(checkoutRequest(BigDecimal.ZERO, 2), true))
+        assertThatThrownBy(() -> service.crear(checkoutRequest(BigDecimal.ZERO, 2), true, 7L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Stock insuficiente");
 
         verify(ventaRepository, never()).save(any(Venta.class));
-        verify(clienteRepository, never()).save(any(Cliente.class));
         verifyNoInteractions(rabbitTemplate);
         restServer.verify();
     }
@@ -102,16 +97,15 @@ class VentaServiceTest {
     @Test
     void ventaAdministrativaRechazaDescuentoMayorAlSubtotalSinGuardarVenta() {
         expectAvailableBottleAndInventory(5);
-        VentaRequest request = new VentaRequest(3L, new BigDecimal("200.00"), "YAPE",
+        VentaRequest request = new VentaRequest(new BigDecimal("200.00"), "YAPE",
                 "Prueba de descuento", "ADMIN", null,
                 java.util.List.of(new VentaRequest.Item(1L, 11L, 1)));
 
-        assertThatThrownBy(() -> service.crear(request, false))
+        assertThatThrownBy(() -> service.crear(request, false, 8L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Descuento inválido");
 
         verify(ventaRepository, never()).save(any(Venta.class));
-        verify(clienteRepository, never()).save(any(Cliente.class));
         verifyNoInteractions(rabbitTemplate);
         restServer.verify();
     }
@@ -159,37 +153,37 @@ class VentaServiceTest {
         venta.setNumeroVenta("V-TEST-101");
         venta.setEstado("PENDIENTE");
         venta.addDetalle(detalle(1L, "BOTELLA", 100, 1));
-        venta.addDetalle(detalle(2L, "DECANT", 10, 1));
+        venta.addDetalle(detalle(2L, "DECANT_10ML", 10, 1));
         when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
         when(ventaRepository.save(any(Venta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         AtomicInteger reintegrosBotella = new AtomicInteger();
         AtomicInteger stockBotellaReintegrado = new AtomicInteger();
         AtomicInteger volumenDecantReintegrado = new AtomicInteger();
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/entrada"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(request -> {
                     reintegrosBotella.incrementAndGet();
                     stockBotellaReintegrado.incrementAndGet();
                     return withSuccess().createResponse(request);
                 });
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/entrada"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(withServerError());
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/salida"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/ajuste/negativo"))
                 .andExpect(method(POST))
                 .andRespond(request -> {
                     stockBotellaReintegrado.decrementAndGet();
                     return withSuccess().createResponse(request);
                 });
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/entrada"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(request -> {
                     reintegrosBotella.incrementAndGet();
                     stockBotellaReintegrado.incrementAndGet();
                     return withSuccess().createResponse(request);
                 });
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/entrada"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(request -> {
                     volumenDecantReintegrado.addAndGet(10);
@@ -214,7 +208,7 @@ class VentaServiceTest {
         detalle.setProductoId(productoId);
         detalle.setPresentacionId(productoId + 10);
         detalle.setNombreProducto("Producto " + productoId);
-        detalle.setTipoProducto(tipo);
+        detalle.setTipoPresentacion(tipo);
         detalle.setVolumenMl(BigDecimal.valueOf(volumenMl));
         detalle.setCantidad(cantidad);
         detalle.setPrecioUnitario(BigDecimal.TEN);
@@ -231,20 +225,16 @@ class VentaServiceTest {
                           "codigo": "MYF-001",
                           "nombre": "Perfume de prueba",
                           "estado": "ACTIVO",
-                          "tipo": "PERFUME",
-                          "volumenMl": 100,
-                          "precio": 999,
-                          "costo": 100,
                           "presentaciones": [
                             {
                               "id": 11,
-                              "codigo": "MYF-001-B-100",
                               "tipo": "BOTELLA",
                               "volumenMl": 100,
                               "precio": 80,
-                              "costo": 30,
                               "estado": "ACTIVO"
-                            }
+                            },
+                            {"id": 12, "tipo": "DECANT_10ML", "volumenMl": 10, "precio": 25, "estado": "ACTIVO"},
+                            {"id": 13, "tipo": "DECANT_5ML", "volumenMl": 5, "precio": 15, "estado": "ACTIVO"}
                           ]
                         }
                         """, org.springframework.http.MediaType.APPLICATION_JSON));
@@ -263,9 +253,6 @@ class VentaServiceTest {
     }
 
     private void stubRepositoriesForSuccessfulCreate() {
-        when(clienteRepository.findFirstByTelefono(any())).thenReturn(Optional.empty());
-        when(clienteRepository.findFirstByEmailIgnoreCase(any())).thenReturn(Optional.empty());
-        when(clienteRepository.save(any(Cliente.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ventaRepository.save(any(Venta.class))).thenAnswer(invocation -> {
             Venta venta = invocation.getArgument(0);
             ReflectionTestUtils.setField(venta, "id", 101L);
@@ -274,9 +261,7 @@ class VentaServiceTest {
     }
 
     private VentaRequest checkoutRequest(BigDecimal descuento, int cantidad) {
-        VentaRequest.ClienteRequest cliente = new VentaRequest.ClienteRequest(
-                "Cliente de prueba", "999123456", "test@example.com", "Lima");
-        return new VentaRequest(null, descuento, "YAPE", "Pedido de prueba", "WEB", cliente,
+        return new VentaRequest(descuento, "YAPE", "Pedido de prueba", "WEB", "DELIVERY",
                 java.util.List.of(new VentaRequest.Item(1L, 11L, cantidad)));
     }
 }

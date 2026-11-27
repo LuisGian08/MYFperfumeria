@@ -25,10 +25,10 @@ class AlertListenerTest {
     void lowEventCreatesPendingAlertFromMessage() throws Exception {
         JsonMapper json = JsonMapper.builder().build();
         AlertListener listener = new AlertListener(repository, json);
-        StockLowEvent event = new StockLowEvent(12L, 1, 3, "STOCK_BAJO", "UNIDAD",
+        StockLowEvent event = new StockLowEvent(12L, 1, 2, "STOCKDEBOTELLABAJO", "UND",
                 "Producto 12 con 1 botella disponible");
         when(repository.findFirstByProductoIdAndUnidadAndEstadoOrderByFechaAlertaDesc(
-                12L, "UNIDAD", "PENDIENTE")).thenReturn(Optional.empty());
+                12L, "UND", "PENDIENTE")).thenReturn(Optional.empty());
         when(repository.save(any(AlertaStock.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         listener.low(json.writeValueAsString(event));
@@ -36,7 +36,7 @@ class AlertListenerTest {
         ArgumentCaptor<AlertaStock> captor = ArgumentCaptor.forClass(AlertaStock.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getProductoId()).isEqualTo(12L);
-        assertThat(captor.getValue().getTipo()).isEqualTo("STOCK_BAJO");
+        assertThat(captor.getValue().getTipo()).isEqualTo("STOCKDEBOTELLABAJO");
         assertThat(captor.getValue().getEstado()).isEqualTo("PENDIENTE");
         assertThat(captor.getValue().getStockActual()).isEqualTo(1);
         assertThat(captor.getValue().getStockMinimo()).isEqualTo(3);

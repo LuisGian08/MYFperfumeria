@@ -5,12 +5,12 @@ import java.time.LocalDateTime;
 public class AlertaStock {
  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) @Column(name="Id") private Long id;
  @Column(name="ProductoId",nullable=false) private Long productoId;
- @Column(name="Tipo",nullable=false) private String tipo;
+ @Column(name="Tipo",nullable=false,length=40) private String tipo;
  @Column(name="StockActual",nullable=false) private Integer stockActual;
  @Column(name="StockMinimo",nullable=false) private Integer stockMinimo;
- @Column(name="Unidad",nullable=false) private String unidad="UNIDAD";
- @Column(name="Mensaje",nullable=false) private String mensaje;
- @Column(name="Estado",nullable=false) private String estado="PENDIENTE";
+ @Column(name="Unidad",nullable=false,length=3) private String unidad="UND";
+ @Column(name="Mensaje",nullable=false,length=1000) private String mensaje;
+ @Column(name="Estado",nullable=false,length=20) private String estado="PENDIENTE";
  @Column(name="FechaAlerta",nullable=false) private LocalDateTime fechaAlerta=LocalDateTime.now();
  @Column(name="FechaAtendida") private LocalDateTime fechaAtendida;
  public Long getId(){return id;} public Long getProductoId(){return productoId;} public void setProductoId(Long v){productoId=v;}

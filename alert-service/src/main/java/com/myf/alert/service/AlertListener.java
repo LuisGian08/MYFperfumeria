@@ -1,5 +1,5 @@
 package com.myf.alert.service;
-import com.myf.alert.config.RabbitConfig;
+import com.myf.inventory.config.RabbitConfig;
 import com.myf.alert.entity.AlertaStock;
 import com.myf.alert.event.StockLowEvent;
 import com.myf.alert.repository.AlertaRepository;
@@ -15,7 +15,7 @@ public class AlertListener {
  public AlertListener(AlertaRepository repo,JsonMapper json){this.repo=repo;this.json=json;}
 
  @RabbitListener(queues=RabbitConfig.LOW_QUEUE)
- @Transactional
+ @Transactional("alertTransactionManager")
  public void low(String payload) throws Exception {
   StockLowEvent e=json.readValue(payload,StockLowEvent.class);
   AlertaStock a=repo.findFirstByProductoIdAndUnidadAndEstadoOrderByFechaAlertaDesc(e.productoId(),e.unidad(),"PENDIENTE")
@@ -25,7 +25,7 @@ public class AlertListener {
  }
 
  @RabbitListener(queues=RabbitConfig.RECOVERY_QUEUE)
- @Transactional
+ @Transactional("alertTransactionManager")
  public void recovered(String payload) throws Exception {
   StockLowEvent e=json.readValue(payload,StockLowEvent.class);
   repo.findFirstByProductoIdAndUnidadAndEstadoOrderByFechaAlertaDesc(e.productoId(),e.unidad(),"PENDIENTE").ifPresent(a->{

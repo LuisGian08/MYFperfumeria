@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class VentaRequestValidationTest {
     @Test
     void saleRequestRejectsNegativeItemQuantity() {
-        VentaRequest request = new VentaRequest(null, null, "YAPE", null, "WEB", null,
+        VentaRequest request = new VentaRequest(null, "YAPE", null, "WEB", null,
                 List.of(new VentaRequest.Item(1L, 2L, -1)));
 
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {

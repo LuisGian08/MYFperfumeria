@@ -48,11 +48,11 @@ public class InventarioController {
     }
 
     @PostMapping("/{productoId}/configurar")
-    @Operation(summary = "Configurar stock", description = "Establece cantidades actuales y umbrales de alerta.",
+    @Operation(summary = "Configurar stock", description = "Establece existencias actuales. Los umbrales del backend son 2 UND y 20 ML.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
-                            examples = @ExampleObject(value = "{\"stockActual\":5,\"stockMinimo\":2,\"volumenDecantMl\":120,\"volumenDecantMinimoMl\":20}"))))
+                            examples = @ExampleObject(value = "{\"stockActual\":5,\"volumenDecantMl\":120}"))))
     public ResponseEntity<?> configurar(@PathVariable Long productoId, @Valid @RequestBody StockConfigRequest r) {
         try { return ResponseEntity.ok(service.configurar(productoId, r)); }
         catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
@@ -91,6 +91,34 @@ public class InventarioController {
             security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<?> salidaDecant(@PathVariable Long productoId, @Valid @RequestBody MovimientoDecantRequest r) {
         try { return ResponseEntity.ok(service.salidaDecant(productoId, r)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/ajuste/positivo")
+    @Operation(summary = "Ajuste positivo de botellas", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<?> ajustePositivo(@PathVariable Long productoId, @Valid @RequestBody MovimientoRequest r) {
+        try { return ResponseEntity.ok(service.ajustarBotellas(productoId, r, true)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/ajuste/negativo")
+    @Operation(summary = "Ajuste negativo de botellas", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<?> ajusteNegativo(@PathVariable Long productoId, @Valid @RequestBody MovimientoRequest r) {
+        try { return ResponseEntity.ok(service.ajustarBotellas(productoId, r, false)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/ajuste/positivo")
+    @Operation(summary = "Ajuste positivo de volumen", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<?> ajustePositivoMl(@PathVariable Long productoId, @Valid @RequestBody MovimientoDecantRequest r) {
+        try { return ResponseEntity.ok(service.ajustarMililitros(productoId, r, true)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/ajuste/negativo")
+    @Operation(summary = "Ajuste negativo de volumen", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<?> ajusteNegativoMl(@PathVariable Long productoId, @Valid @RequestBody MovimientoDecantRequest r) {
+        try { return ResponseEntity.ok(service.ajustarMililitros(productoId, r, false)); }
         catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 

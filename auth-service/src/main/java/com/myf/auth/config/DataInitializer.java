@@ -1,4 +1,5 @@
 package com.myf.auth.config;
+
 import com.myf.auth.entity.Rol;
 import com.myf.auth.entity.Usuario;
 import com.myf.auth.repository.RolRepository;
@@ -11,25 +12,33 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration
 public class DataInitializer {
     @Bean
-    CommandLineRunner seedAdmin(UsuarioRepository users, RolRepository roles, PasswordEncoder encoder) {
+    CommandLineRunner seedRolesAndAdmin(UsuarioRepository users, RolRepository roles, PasswordEncoder encoder) {
         return args -> {
-            Rol adminRole = roles.findByNombreIgnoreCase("ADMIN").orElseGet(() -> {
-                Rol role = new Rol();
-                role.setNombre("ADMIN");
-                role.setDescripcion("Administrador del sistema");
-                return roles.save(role);
-            });
+            Rol adminRole = role(roles, "ADMIN", "Administrador del sistema");
+            role(roles, "CLIENTE", "Cliente de la tienda");
 
-            Usuario admin = users.findByEmailIgnoreCase("admin@myf.local").orElseGet(() -> {
+            String adminUsername = "admin";
+            Usuario admin = users.findByUsuarioIgnoreCase(adminUsername).orElseGet(() -> {
                 Usuario user = new Usuario();
-                user.setNombres("Administrador");
-                user.setApellidos("MYF");
-                user.setEmail("admin@myf.local");
+                user.setNombre("Administrador");
+                user.setApellido("MYF");
+                user.setDni("00000000");
+                user.setCorreo("admin@myf.local");
+                user.setUsuario(adminUsername);
                 user.setPasswordHash(encoder.encode("Admin123*"));
                 return user;
             });
             admin.getRoles().add(adminRole);
             users.save(admin);
         };
+    }
+
+    private Rol role(RolRepository roles, String name, String description) {
+        return roles.findByNombreIgnoreCase(name).orElseGet(() -> {
+            Rol role = new Rol();
+            role.setNombre(name);
+            role.setDescripcion(description);
+            return roles.save(role);
+        });
     }
 }

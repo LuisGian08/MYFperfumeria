@@ -17,22 +17,20 @@ public class Venta {
  @Column(name = "NumeroVenta", nullable = false, unique = true)
  private String numeroVenta;
 
- @Column(name = "UsuarioId")
+ @Column(name = "UsuarioId", nullable = false)
  private Long usuarioId;
 
- @Column(name = "ClienteId")
- private Long clienteId;
 
  @Column(name = "FechaVenta", nullable = false)
  private LocalDateTime fechaVenta = LocalDateTime.now();
 
- @Column(name = "Subtotal", nullable = false)
+ @Column(name = "Subtotal", nullable = false, precision = 19, scale = 2)
  private BigDecimal subtotal = BigDecimal.ZERO;
 
- @Column(name = "Descuento", nullable = false)
+ @Column(name = "Descuento", nullable = false, precision = 19, scale = 2)
  private BigDecimal descuento = BigDecimal.ZERO;
 
- @Column(name = "Total", nullable = false)
+ @Column(name = "Total", nullable = false, precision = 19, scale = 2)
  private BigDecimal total = BigDecimal.ZERO;
 
  @Column(name = "MetodoPago", nullable = false)
@@ -45,6 +43,9 @@ public class Venta {
  // DELIVERY / RECOJO
  @Column(name = "TipoEntrega", nullable = false)
  private String tipoEntrega = "RECOJO";
+
+ @Column(name = "DireccionEntrega", length = 500)
+ private String direccionEntrega;
 
  // URL DEL COMPROBANTE DE PAGO
  @Column(name = "ComprobanteUrl", length = 500)
@@ -92,14 +93,6 @@ public class Venta {
 
  public void setUsuarioId(Long usuarioId) {
   this.usuarioId = usuarioId;
- }
-
- public Long getClienteId() {
-  return clienteId;
- }
-
- public void setClienteId(Long clienteId) {
-  this.clienteId = clienteId;
  }
 
  public LocalDateTime getFechaVenta() {
@@ -152,6 +145,14 @@ public class Venta {
 
  public void setTipoEntrega(String tipoEntrega) {
   this.tipoEntrega = tipoEntrega;
+ }
+
+ public String getDireccionEntrega() {
+  return direccionEntrega;
+ }
+
+ public void setDireccionEntrega(String direccionEntrega) {
+  this.direccionEntrega = direccionEntrega;
  }
 
  public String getComprobanteUrl() {

@@ -1,37 +1,37 @@
-# MYF Perfumes — Sistema final de ventas, inventario, tienda y decants
+# MYF Perfumes â€” Sistema final de ventas, inventario, tienda y decants
 
 Sistema web de **MYF Perfumes** basado en microservicios con Java 21, Spring Boot, Spring Cloud API Gateway, SQL Server, RabbitMQ, JWT, HTML/CSS/JavaScript y Docker.
 
-La versión final incluye dos interfaces separadas:
+La versiÃ³n final incluye dos interfaces separadas:
 
-- **Tienda cliente:** `http://localhost:5500/index.html`
-- **Panel administrativo:** `http://localhost:5500/admin.html`
+- **Tienda cliente:** `http://localhost:5501/index.html`
+- **Panel administrativo:** `http://localhost:5501/admin.html`
 
 ## Funcionalidades principales
 
 ### Tienda cliente
-- Catálogo real obtenido desde Product Service.
-- Búsqueda por perfume o marca.
-- Filtros por marca, género y tipo de presentación.
-- Botellas completas y **decants de 5 ml, 10 ml y 30 ml** como presentaciones del mismo perfume.
+- CatÃ¡logo real obtenido desde Product Service.
+- BÃºsqueda por perfume o marca.
+- Filtros por marca, gÃ©nero y tipo de presentaciÃ³n.
+- Botellas completas y decants fijos de 10 ml y 5 ml como presentaciones del mismo perfume.
 - Stock de botellas y volumen disponible para decants consultado desde Inventory Service.
 - Carrito persistente en el navegador.
-- Validación de stock en frontend y **revalidación obligatoria en backend**.
-- El checkout público recalcula precios en backend y no acepta descuentos enviados por el cliente.
-- Checkout y creación de pedido real.
-- Registro de cliente, método de pago, dirección y notas.
+- ValidaciÃ³n de stock en frontend y **revalidaciÃ³n obligatoria en backend**.
+- El checkout requiere sesión de cliente, recalcula precios en backend y no acepta descuentos enviados por el cliente.
+- Checkout y creaciÃ³n de pedido real.
+- Registro de cliente, mÃ©todo de pago, direcciÃ³n y notas.
 
 ### Panel administrativo
 - Login con JWT.
 - Dashboard.
 - CRUD de productos.
-- Configuración de botella y decants por perfume.
+- ConfiguraciÃ³n de botella y decants por perfume.
 - Inventario de botellas cerradas.
 - Inventario en mililitros para botellas abiertas destinadas a decants.
-- Acción **Abrir botella para decants**: descuenta una botella cerrada y suma automáticamente su volumen al stock en ml.
+- AcciÃ³n **Abrir botella para decants**: descuenta una botella cerrada y suma automÃ¡ticamente su volumen al stock en ml.
 - Registro de venta directa.
 - Pedidos y cambio de estado.
-- Cancelación con reintegro de inventario.
+- CancelaciÃ³n con reintegro de inventario.
 - Clientes.
 - Alertas de stock y de volumen bajo.
 - Reportes de ventas, botellas y decants.
@@ -39,28 +39,27 @@ La versión final incluye dos interfaces separadas:
 ## Arquitectura
 
 ```text
-Tienda cliente ─┐
-                ├──> API Gateway :8080 ──> servicios internos (no publicados al host)
-Panel admin ────┘
-                                                  │
-                                    ┌─────────────┴─────────────┐
-                                    │                           │
-                 4 SQL Server independientes             RabbitMQ
-                 Auth :14331, Product :14332          :5672 / :15672
-                 Inventory :14333, Sales :14334
+Tienda y panel administrativo
+        |
+        v
+API Gateway :8080 (publicado en :8088)
+  | Auth :8081      | Product :8082
+  | Inventory + Alertas :8083
+  | Sales + Reportes :8084
+        |
+        + RabbitMQ :5673 / :15673
+        + seis bases SQL Server independientes
 ```
 
-Alertas forman parte de Inventory Service y reportes de Sales Service. Las rutas `/api/alertas/**` y `/api/reportes/**` se mantienen para el panel administrativo.
+Alertas se ejecuta dentro del proceso de Inventory y persiste en `MYF_Alerta_DB`. Reportes se ejecuta dentro del proceso de Sales y persiste en `MYF_Reporte_DB`. Se mantienen las seis bases separadas; Docker ya no construye ni inicia contenedores Java independientes para Alert y Report.
 
-Cada dominio de datos tiene su propia instancia SQL Server y volumen:
-
-| Servicio | Puerto | Base de datos |
+| Proceso de aplicación | Puerto interno | Bases utilizadas (puerto SQL del host) |
 |---|---:|---|
-| Auth Service | Interno / SQL 14331 | MYF_Auth_DB |
-| Product Service | Interno / SQL 14332 | MYF_Producto_DB |
-| Inventory Service | Interno / SQL 14333 | MYF_Inventario_DB; alertas |
-| Sales Service | Interno / SQL 14334 | MYF_Venta_DB; reportes |
-| Gateway | 8080 | — |
+| Auth | 8081 | `MYF_Auth_DB` (14331) |
+| Product | 8082 | `MYF_Producto_DB` (14332) |
+| Inventory + Alertas | 8083 | `MYF_Inventario_DB` (14333), `MYF_Alerta_DB` (14335) |
+| Sales + Reportes | 8084 | `MYF_Venta_DB` (14334), `MYF_Reporte_DB` (14336) |
+| Gateway | 8080 / host 8088 | — |
 
 ## RabbitMQ como BUS de eventos
 
@@ -77,34 +76,27 @@ Eventos utilizados:
 Ejemplo del flujo:
 
 ```text
-Compra → Sales Service → Inventory Service
-                         │
-                         ├─ descuenta botella o ml
-                         │
-                         └─ stock.low → RabbitMQ → Inventory Service (alertas)
+Compra â†’ Sales Service â†’ Inventory Service
+                         â”‚
+                         â”œâ”€ descuenta botella o ml
+                         â”‚
+                         â””â”€ stock.low â†’ RabbitMQ â†’ Alert Service
 
-Sales Service ── sale.created → RabbitMQ → Sales Service (reportes)
+Sales Service â”€â”€ sale.created â†’ RabbitMQ â†’ Report Service
 ```
 
 ## Modelo de decants
 
-Un perfume puede tener varias presentaciones sin duplicarse visualmente:
+Cada perfume tiene exactamente tres presentaciones:
 
-```text
-Khamrah Dukhan
-├── Botella 100 ml
-├── Decant 5 ml
-├── Decant 10 ml
-└── Decant 30 ml
-```
+- Botella completa: volumen editable.
+- Decant de 10 ml: volumen fijo.
+- Decant de 5 ml: volumen fijo.
 
 El inventario diferencia:
 
 - `stockActual`: botellas cerradas.
 - `volumenDecantMl`: mililitros disponibles de una botella abierta para decants.
-
-Ejemplo: si hay 15 ml disponibles, se puede vender 5 ml o 10 ml, pero no 30 ml.
-
 Cuando una botella cerrada se destina a decants, el panel puede abrirla: el sistema resta 1 botella y suma los ml correspondientes al volumen disponible para decantar, dejando trazabilidad en movimientos.
 
 ## Requisitos
@@ -115,45 +107,63 @@ Cuando una botella cerrada se destina a decants, el panel puede abrirla: el sist
 
 El flujo soportado para el sistema completo es Docker Compose desde esta carpeta exterior. No requiere instalar SQL Server Express ni iniciar servicios Java manualmente.
 
-## Si ya tiene la versión anterior funcionando
+## Inicialización y bases de datos
 
-**No ejecute de nuevo el script antiguo que elimina tablas.**
+El inicio recomendado para desarrollo local es el stack Docker Compose completo. Crea seis contenedores SQL Server con volúmenes persistentes, aplica el esquema si todavía no existe y levanta los seis servicios backend, Gateway, frontend, RabbitMQ, Prometheus y Grafana. Este SQL Server es independiente de una instancia SQL Server Express instalada en Windows.
 
-Si todavía usa una instancia compartida con las seis bases anteriores, haga primero backups. Antes de consolidar, abra SQL Server Management Studio y, si aún no lo aplicó, ejecute una sola vez:
-
-```text
-database/MYF_Perfumes_Upgrade_Final.sql
-```
-
-El script agrega columnas/tablas necesarias para decants, clientes, pedidos, reportes y alertas sin borrar deliberadamente los datos existentes. Después siga la sección **Migración a las cuatro bases independientes**; no arranque la nueva aplicación hasta restaurar y verificar los cuatro backups consolidados.
-
-En una instalación limpia, `run-all.ps1` crea las cuatro bases y Hibernate prepara sus tablas al iniciar los servicios.
-
-## Inicialización en Windows
-
-1. Inicie Docker Desktop.
-2. Si todavía no existe `.env`, copie `.env.example` a `.env` y configure credenciales locales. No sobrescriba un `.env` existente.
-3. Desde PowerShell, en la raíz exterior del repositorio, ejecute:
+1. Inicia Docker Desktop.
+2. Si falta `.env`, copia `.env.example` como `.env` y ajusta las credenciales.
+3. En PowerShell desde esta carpeta, ejecuta:
 
 ```powershell
 .\run-all.ps1
 ```
 
-Si la política de PowerShell bloquea los scripts, usa el comando equivalente:
+Al finalizar, el script espera a que Gateway y el frontend respondan e imprime estos enlaces:
+
+- Tienda: `http://localhost:5501/index.html`
+- Administrador: `http://localhost:5501/admin.html`
+- Swagger: `http://localhost:8088/swagger-ui.html`
+
+Los puertos del frontend, Gateway y RabbitMQ se pueden cambiar en `.env` con `FRONTEND_HOST_PORT`, `GATEWAY_HOST_PORT`, `RABBITMQ_HOST_PORT` y `RABBITMQ_MANAGEMENT_HOST_PORT`. Los datos se conservan en volúmenes de Docker al detener el stack con `.\stop-all.ps1`. No uses `docker compose down -v`, porque borra las bases y datos persistentes.
+
+Los siguientes scripts `Reset_*_Database.sql` son destructivos. Ejecútalos solo si quieres borrar y recrear esa base en una instancia SQL Server a la que estés conectado:
+
+- `database/Reset_Auth_Database.sql`
+- `database/Reset_Product_Database.sql`
+- `database/Reset_Inventory_Database.sql`
+- `database/Reset_Sales_Database.sql`
+- `database/Reset_Alert_Database.sql`
+- `database/Reset_Report_Database.sql`
+
+Para los contenedores del stack principal se usan los scripts `Create_*_Database.sql`, que no eliminan las bases existentes en sus volúmenes.
+
+## Inicialización en Windows
+
+1. Inicie Docker Desktop.
+2. Si todavÃ­a no existe `.env`, copie `.env.example` a `.env` y configure credenciales locales. No sobrescriba un `.env` existente.
+3. Desde PowerShell, en la raÃ­z exterior del repositorio, ejecute:
+
+```powershell
+.\run-all.ps1
+```
+
+Si la polÃ­tica de PowerShell bloquea los scripts, usa el comando equivalente:
 
 ```powershell
 docker compose --project-name myf_perfumes_sistema_final_2026 --file .\docker-compose.yml --env-file .\.env up -d --build
 ```
 
-El script valida la configuración y construye/inicia el stack de esta carpeta. Los cuatro trabajos `db-init-*` crean cada base solo cuando falta. Los contenedores usan nombres internos de servicio (`product-db`, `inventory-db`, etc.) para comunicarse.
+El script valida la configuraciÃ³n y construye/inicia el stack de esta carpeta. Los seis trabajos `db-init-*` crean cada base solo cuando falta. Los contenedores usan nombres internos de servicio (`product-db`, `inventory-db`, `alert-db`, `report-db`, etc.) para comunicarse; el frontend reenvía `/api` a Gateway en Docker.
 
 Direcciones locales:
 
-- Tienda y administración: `http://localhost:5500`
-- API y Swagger consolidado: `http://localhost:8080/swagger-ui.html`
+- Tienda: `http://localhost:5501/index.html`
+- Administrador: `http://localhost:5501/admin.html`
+- API y Swagger consolidado: `http://localhost:8088/swagger-ui.html`
 - Prometheus: `http://localhost:9090`
-- Grafana: `http://localhost:3001` (usuario `admin`; contraseña configurada en `.env`)
-- RabbitMQ: `http://localhost:15672`
+- Grafana: `http://localhost:3001` (usuario `admin`; contraseÃ±a configurada en `.env`)
+- RabbitMQ: `http://localhost:15673`
 
 Para consultar estado y registros:
 
@@ -168,109 +178,27 @@ Para detener los contenedores sin borrar datos:
 .\stop-all.ps1
 ```
 
-El SQL Server, Prometheus y Grafana usan volúmenes persistentes. No ejecute `docker compose down -v`, porque borraría los datos guardados.
-
-## Migración a las cuatro bases independientes
-
-El Compose principal ya define cuatro instancias SQL Server, pero **no copia datos automáticamente**. No ejecutes `run-all.ps1` con datos de producción hasta completar y verificar la migración. El procedimiento conserva las seis bases originales como respaldo y no las elimina.
-
-### 1. Respaldar y detener escrituras
-
-En SSMS conéctate a la instancia SQL Server que actualmente contiene `MYF_Auth_DB`, `MYF_Producto_DB`, `MYF_Inventario_DB`, `MYF_Venta_DB`, `MYF_Alerta_DB` y `MYF_Reporte_DB`. Haz un backup Full de las seis bases desde **Tasks > Back Up** y verifica que los archivos `.bak` se puedan leer. Mantén SQL Server disponible mientras realizas la consolidación.
-
-Detén los servicios de aplicación antiguos para evitar escrituras concurrentes y que los consumidores anteriores de RabbitMQ compitan con los nuevos. En Docker Desktop, identifica y detén Gateway, Auth, Product, Inventory, Sales, Alert, Report y Frontend; deja activo el SQL Server antiguo hasta terminar la consolidación y crear los cuatro backups finales. No uses `docker compose down -v` ni elimines contenedores/volúmenes. Si aún no aplicaste la actualización histórica `database/MYF_Perfumes_Upgrade_Final.sql`, verifica sus cambios antes de migrar; la tabla de alertas debe incluir `Unidad` y Reportes debe incluir las columnas de presentación e idempotencia.
-
-### 2. Consolidar tablas en la instancia original
-
-En SSMS, conéctate a la instancia original y abre `database/Consolidate_Reports_Alerts.sql`. Activa **Query > SQLCMD Mode** porque el script usa `:ON ERROR EXIT`, y ejecútalo una sola vez mientras la aplicación sigue detenida. El script copia sin borrar:
-
-- `ReporteVentaDiaria`, `ReporteProductoVendido` y `EventoVentaProcesado` a `MYF_Venta_DB`.
-- `AlertaStock` a `MYF_Inventario_DB`.
-
-El resultado final del script muestra filas de origen y destino. Confirma que coincidan las cantidades de cada tabla; si el script devuelve error o no coinciden, detente y conserva las bases originales. El script no elimina ni modifica las tablas de origen.
-
-### 3. Crear backups consolidados
-
-En SSMS, vuelve a generar backups Full de estas cuatro bases ya consolidadas:
-
-```text
-MYF_Auth_DB.bak
-MYF_Producto_DB.bak
-MYF_Inventario_DB.bak
-MYF_Venta_DB.bak
-```
-
-Crea `.\database\backups` en la raíz del proyecto y copia allí esos cuatro archivos. La carpeta está excluida de Git porque puede contener información sensible.
-
-Después de confirmar que los cuatro archivos consolidados se pueden leer, detén el SQL Server antiguo para liberar memoria, pero conserva su contenedor/servicio y volumen como rollback. No lo vuelvas a iniciar junto con el nuevo stack durante la prueba.
-
-### 4. Iniciar solo los motores nuevos
-
-Desde PowerShell en la raíz del repositorio, con Docker Desktop activo y `.env` configurado:
-
-```powershell
-$compose = @("compose", "--project-name", "myf_perfumes_sistema_final_2026", "--file", ".\docker-compose.yml", "--env-file", ".\.env")
-docker @compose up -d auth-db product-db inventory-db sales-db
-docker @compose run --rm db-init-auth
-docker @compose run --rm db-init-product
-docker @compose run --rm db-init-inventory
-docker @compose run --rm db-init-sales
-```
-
-Los backups del host quedan visibles dentro de cada motor como `/var/opt/mssql/backup/`. Aún no inicies los servicios Java.
-
-### 5. Restaurar los backups en las instancias nuevas
-
-En SSMS, conéctate a cada puerto local y restaura el backup correspondiente:
-
-| Instancia en SSMS | Base |
-|---|---|
-| `localhost,14331` | `MYF_Auth_DB` |
-| `localhost,14332` | `MYF_Producto_DB` |
-| `localhost,14333` | `MYF_Inventario_DB` |
-| `localhost,14334` | `MYF_Venta_DB` |
-
-Para cada backup, ejecuta primero `RESTORE FILELISTONLY FROM DISK = N'/var/opt/mssql/backup/<archivo>.bak';` en la instancia destino. Usa los valores `LogicalName` del resultado en la restauración y asigna los archivos de datos/log a rutas únicas bajo `/var/opt/mssql/data/`. Ejemplo de forma (reemplaza los nombres lógicos por los obtenidos):
-
-```sql
-RESTORE DATABASE [MYF_Auth_DB]
-FROM DISK = N'/var/opt/mssql/backup/MYF_Auth_DB.bak'
-WITH MOVE N'<logical-data-name>' TO N'/var/opt/mssql/data/MYF_Auth_DB.mdf',
-     MOVE N'<logical-log-name>' TO N'/var/opt/mssql/data/MYF_Auth_DB_log.ldf',
-     REPLACE, RECOVERY, STATS = 5;
-```
-
-Si un backup contiene más archivos de datos, agrega un `MOVE` por cada archivo lógico. Repite el proceso con el nombre de archivo/base correspondiente. No sobrescribas los backups de origen ni elimines la instancia/volumen anterior.
-
-### 6. Verificar y arrancar la aplicación
-
-En cada destino, confirma que la base esté `ONLINE`; compara los recuentos de tablas con los de la instancia original y revisa que las tablas de reportes estén en `MYF_Venta_DB` y `AlertaStock` en `MYF_Inventario_DB`. Solo cuando las cuatro restauraciones estén verificadas, ejecuta:
-
-```powershell
-.\run-all.ps1
-```
-
-Prueba inicio de sesión, catálogo, checkout, inventario, alertas y reportes. Conserva los backups y volúmenes originales hasta completar la validación. Para rollback, detén esta aplicación y vuelve a conectar la versión/instancia anterior; nunca borres el volumen antiguo como parte de esta prueba.
+El SQL Server, Prometheus y Grafana usan volÃºmenes persistentes. No ejecute `docker compose down -v`, porque borrarÃ­a los datos guardados.
 
 ## Acceso a las APIs
 
-Usa siempre el Gateway en `http://localhost:8080`; los puertos HTTP de los microservicios no se publican al host.
+Usa el Gateway publicado en `http://localhost:8088`; los puertos HTTP de los microservicios no se publican al host.
 
-Sin JWT se permiten solamente las lecturas del catálogo comercial y el checkout:
+Sin JWT se permiten el inicio de sesión/registro de cuentas y las lecturas públicas del catálogo:
 
 ```text
+POST /api/auth/login/cliente
+POST /api/auth/register/cliente
 GET  /api/productos
 GET  /api/productos/{id}
-POST /api/ventas/checkout
 ```
 
-El catálogo público incluye los IDs de producto y presentación necesarios para enviar pedidos, pero omite costos y estados internos. El checkout comprueba las existencias en el backend. No expone cantidades de inventario a la tienda.
+El catálogo público incluye IDs de producto y presentación, omite costos/estados internos y no expone cantidades de inventario. `POST /api/ventas/checkout` requiere el JWT del rol `CLIENTE`; `UsuarioId` se toma del token. Los pedidos guardan esa referencia y los datos del cliente se consultan en Auth.
+Todas las operaciones administrativas requieren iniciar sesiÃ³n y enviar un JWT del rol `ADMIN` en `Authorization: Bearer <token>`. Esto incluye inventario, alertas, ventas, reportes, clientes, categorÃ­as y marcas. Los productos se pueden administrar en `GET /api/admin/productos`, que incluye productos activos e inactivos. Para activar/desactivar un producto usa `PUT /api/productos/{id}/estado` con `{"estado":"ACTIVO"}` o `{"estado":"INACTIVO"}`; no se elimina el historial.
 
-Todas las operaciones administrativas requieren iniciar sesión y enviar un JWT del rol `ADMIN` en `Authorization: Bearer <token>`. Esto incluye inventario, alertas, ventas, reportes, clientes, categorías y marcas. Los productos se pueden administrar en `GET /api/admin/productos`, que incluye productos activos e inactivos. Para activar/desactivar un producto usa `PUT /api/productos/{id}/estado` con `{"estado":"ACTIVO"}` o `{"estado":"INACTIVO"}`; no se elimina el historial.
+La API valida tambiÃ©n en el servidor los precios, costos, volÃºmenes y cantidades: rechaza valores negativos; el stock configurado puede ser cero, mientras que los movimientos y artÃ­culos de venta requieren una cantidad mayor que cero.
 
-La API valida también en el servidor los precios, costos, volúmenes y cantidades: rechaza valores negativos; el stock configurado puede ser cero, mientras que los movimientos y artículos de venta requieren una cantidad mayor que cero.
-
-Después de esta actualización, vuelve a iniciar sesión para obtener un token con la información de rol.
+DespuÃ©s de esta actualizaciÃ³n, vuelve a iniciar sesiÃ³n para obtener un token con la informaciÃ³n de rol.
 
 ## Ejemplo de producto con presentaciones
 
@@ -281,56 +209,54 @@ Después de esta actualización, vuelve a iniciar sesión para obtener un token 
   "codigo": "PERF-KHAMRAH-DUKHAN",
   "nombre": "Khamrah Dukhan",
   "descripcion": "Fragancia intensa y especiada",
-  "tipo": "PERFUME",
-  "volumenMl": 100,
+  "notasSalida": "Bergamota",
+  "notasCorazon": "Rosa",
+  "notasFondo": "Vainilla",
   "genero": "UNISEX",
-  "precio": 170,
-  "costo": 110,
   "imagenUrl": null,
   "presentaciones": [
-    {"tipo":"BOTELLA","volumenMl":100,"precio":170,"costo":110,"activo":true},
-    {"tipo":"DECANT","volumenMl":5,"precio":15,"costo":0,"activo":true},
-    {"tipo":"DECANT","volumenMl":10,"precio":28,"costo":0,"activo":true},
-    {"tipo":"DECANT","volumenMl":30,"precio":70,"costo":0,"activo":true}
+    {"tipo":"BOTELLA","volumenMl":100,"precio":170},
+    {"tipo":"DECANT_10ML","volumenMl":10,"precio":28},
+    {"tipo":"DECANT_5ML","volumenMl":5,"precio":15}
   ]
 }
 ```
-
 ## Ejemplo de inventario
+
+Los mínimos no se guardan ni se editan en Inventario: el backend genera alertas con umbrales fijos de 2 UND y 20 ML.
 
 ```json
 POST /api/inventario/1/configurar
 {
   "stockActual": 3,
-  "stockMinimo": 2,
   "volumenDecantMl": 85,
-  "volumenDecantMinimoMl": 20
+  "costoUnitarioUnd": 120,
+  "costoUnitarioMl": 1.20
 }
 ```
 
+Los movimientos usan `UND` o `ML` y solo admiten `ENTRADACOMPRA`, `SALIDAVENTA`, `APERTURABOTELLA`, `AJUSTEPOSITIVO` y `AJUSTENEGATIVO`. Las alertas son `STOCKDEBOTELLABAJO` (`UND`) y `VOLUMENBAJODECANT` (`ML`).
+
 ## Ejemplo de checkout
+
+La tienda requiere una sesión de cliente. El Gateway valida el JWT y toma `UsuarioId` del token; no se reciben datos duplicados del cliente en la venta.
 
 ```json
 POST /api/ventas/checkout
+Authorization: Bearer <token de CLIENTE>
 {
   "descuento": 0,
   "metodoPago": "YAPE",
   "observacion": "Entrega por la tarde",
   "canal": "WEB",
-  "cliente": {
-    "nombre": "Cliente Demo",
-    "telefono": "999999999",
-    "email": "cliente@ejemplo.com",
-    "direccion": "Dirección de prueba"
-  },
+  "tipoEntrega": "DELIVERY",
   "items": [
     {"productoId": 1, "presentacionId": 2, "cantidad": 2}
   ]
 }
 ```
 
-Si la presentación 2 corresponde a un decant de 10 ml, la compra de cantidad 2 descuenta **20 ml** del inventario de decants.
-
+Si la presentación 2 es un decant de 10 ml, una cantidad de 2 descuenta 20 ml y registra `PresentacionId` y `ReferenciaVentaId` en MovimientoInventario.
 ## Estados de pedido
 
 - PENDIENTE
@@ -340,73 +266,93 @@ Si la presentación 2 corresponde a un decant de 10 ml, la compra de cantidad 2 
 - ENTREGADO
 - CANCELADO
 
-Una cancelación reintegra al inventario las botellas o mililitros descontados, una sola vez.
+Una cancelaciÃ³n reintegra al inventario las botellas o mililitros descontados, una sola vez.
 
 ## Swagger
 
-La documentación consolidada de los cuatro servicios está en:
+En Docker, abre Swagger UI por el Gateway: `http://localhost:8088/swagger-ui.html`. El host solo publica el Gateway; 8081-8084 son puertos internos de los contenedores. Las solicitudes de **Try it out** usan el Gateway y conservan la validación JWT.
 
-- `http://localhost:8080/swagger-ui.html`
+El selector de Swagger contiene seis documentos separados, servidos por estos procesos internos:
 
-Alertas aparecen en la documentación de Inventory Service y reportes en la de Sales Service. Las operaciones administrativas aparecen con el esquema `bearerAuth` (HTTP Bearer, JWT) y además requieren rol `ADMIN`.
+- Auth: `8081`; Product: `8082`.
+- Inventory y Alertas: `8083` (un solo proceso; documentos separados).
+- Sales y Reportes: `8084` (un solo proceso; documentos separados).
+- Gateway: `8080` dentro de Docker, publicado como `8088` en el host.
+
+Alertas y Reportes no usan procesos ni puertos 8085/8086 en el stack Docker consolidado. Sus especificaciones OpenAPI se publican respectivamente en `/v3/api-docs/alerts` y `/v3/api-docs/reports` a través del Gateway.
+
+Para comprobar cada documento JSON sin la interfaz Swagger:
+
+- `http://localhost:8088/v3/api-docs/auth`
+- `http://localhost:8088/v3/api-docs/products`
+- `http://localhost:8088/v3/api-docs/inventory`
+- `http://localhost:8088/v3/api-docs/alerts`
+- `http://localhost:8088/v3/api-docs/sales`
+- `http://localhost:8088/v3/api-docs/reports`
+
+La documentaciÃ³n de los seis servicios estÃ¡ en:
+
+- `http://localhost:8088/swagger-ui.html`
+
+Alertas y reportes aparecen en sus propias secciones. Las operaciones administrativas aparecen con el esquema `bearerAuth` (HTTP Bearer, JWT) y ademÃ¡s requieren rol `ADMIN`.
 
 Para probar operaciones administrativas:
 
-1. Ejecuta `POST /api/auth/login` desde Swagger con las credenciales de desarrollo configuradas para el entorno.
+1. Ejecuta `POST /api/auth/login/admin` desde Swagger con `usuario: admin` y la contraseÃ±a administrativa configurada.
 2. Copia el valor `token` de la respuesta.
-3. Pulsa **Authorize**, pega el token y confirma; Swagger adjuntará la autorización a las operaciones protegidas.
-4. Las rutas públicas, como las consultas del catálogo y `POST /api/ventas/checkout`, no requieren autorización. Las demás operaciones requieren un token del administrador. Los clientes invitados no pueden subir comprobantes mediante la API actual; habilitar esa acción requiere un mecanismo de autorización ligado al pedido, no hacer público el endpoint de carga.
+3. Pulsa **Authorize**, pega el token y confirma; Swagger adjuntarÃ¡ la autorizaciÃ³n a las operaciones protegidas.
+4. Las consultas de catálogo y los endpoints de inicio de sesión/registro son públicos. `POST /api/ventas/checkout` requiere un JWT de `CLIENTE`; subir un comprobante permite al cliente dueño del pedido o a un `ADMIN`. Las demás rutas administrativas requieren JWT de `ADMIN`.
 
-El botón **Authorize** solo envía el token al probar las operaciones; la autorización real sigue aplicándose en el API Gateway.
+El botÃ³n **Authorize** solo envÃ­a el token al probar las operaciones; la autorizaciÃ³n real sigue aplicÃ¡ndose en el API Gateway.
 
 ## Prometheus y Grafana
 
-`run-all.ps1` inicia Prometheus y Grafana junto con RabbitMQ. Prometheus recolecta las métricas Actuator de los cuatro servicios y del Gateway.
+`run-all.ps1` inicia Prometheus y Grafana junto con RabbitMQ. Prometheus recolecta las mÃ©tricas Actuator de los seis servicios y del Gateway.
 
-- Grafana: `http://localhost:3001` por defecto (usuario `admin`; contraseña de `GRAFANA_PASSWORD` en `.env`). Cambia `GRAFANA_PORT` en `.env` para usar otro puerto del equipo anfitrión.
+- Grafana: `http://localhost:3001` por defecto (usuario `admin`; contraseÃ±a de `GRAFANA_PASSWORD` en `.env`). Cambia `GRAFANA_PORT` en `.env` para usar otro puerto del equipo anfitriÃ³n.
 - Prometheus: `http://localhost:9090`
-- Prometheus recolecta internamente las métricas de los servicios y del Gateway; los puertos HTTP de los microservicios no están publicados al host.
+- Prometheus recolecta internamente las mÃ©tricas de los servicios y del Gateway; los puertos HTTP de los microservicios no estÃ¡n publicados al host.
 
-El datasource de Prometheus y el dashboard `MYF Perfumes - Servicios` se cargan automáticamente en Grafana. Los volúmenes Docker conservan historial de métricas y configuración del dashboard.
+El datasource de Prometheus y el dashboard `MYF Perfumes - Servicios` se cargan automÃ¡ticamente en Grafana. Los volÃºmenes Docker conservan historial de mÃ©tricas y configuraciÃ³n del dashboard.
 
 ## Publicar la tienda en Netlify con Cloudflare Tunnel
 
-Netlify publica únicamente los archivos estáticos del frontend. Cloudflare Tunnel conecta un hostname HTTPS con el Nginx del contenedor `frontend`; ese Nginx entrega imágenes/comprobantes y reenvía `/api/` al Gateway. No abras ni reenvíes al router los puertos de SQL Server, RabbitMQ ni los microservicios.
+Netlify publica Ãºnicamente los archivos estÃ¡ticos del frontend. Cloudflare Tunnel conecta un hostname HTTPS con el Nginx del contenedor `frontend`; ese Nginx entrega imÃ¡genes/comprobantes y reenvÃ­a `/api/` al Gateway. No abras ni reenvÃ­es al router los puertos de SQL Server, RabbitMQ ni los microservicios.
 
-1. En Cloudflare Zero Trust, crea un túnel administrado y agrega una ruta pública como `api.tudominio.com` hacia `http://frontend:80`. Usa el token del túnel en `CLOUDFLARE_TUNNEL_TOKEN` dentro del `.env` local; no lo subas a Git.
-2. Despliega este repositorio en Netlify con la configuración de [netlify.toml](./netlify.toml). En las variables de entorno del sitio configura `MYF_API=https://api.tudominio.com` (reemplaza el hostname por el de tu ruta Cloudflare) y vuelve a desplegar. El build genera `frontend/runtime-config.js`; la variable es una URL pública, no un secreto.
-3. En `.env`, agrega el origen exacto del sitio Netlify a `CORS_ALLOWED_ORIGINS`, separado por comas y sin rutas, por ejemplo `http://localhost:5500,https://tu-sitio.netlify.app`.
-4. Desde PowerShell, inicia/actualiza el Gateway y el túnel:
+1. En Cloudflare Zero Trust, crea un tÃºnel administrado y agrega una ruta pÃºblica como `api.tudominio.com` hacia `http://frontend:80`. Usa el token del tÃºnel en `CLOUDFLARE_TUNNEL_TOKEN` dentro del `.env` local; no lo subas a Git.
+2. Despliega este repositorio en Netlify con la configuraciÃ³n de [netlify.toml](./netlify.toml). En las variables de entorno del sitio configura `MYF_API=https://api.tudominio.com` (reemplaza el hostname por el de tu ruta Cloudflare) y vuelve a desplegar. El build genera `frontend/runtime-config.js`; la variable es una URL pÃºblica, no un secreto.
+3. En `.env`, agrega el origen exacto del sitio Netlify a `CORS_ALLOWED_ORIGINS`, separado por comas y sin rutas, por ejemplo `http://localhost:5501,https://tu-sitio.netlify.app`.
+4. Desde PowerShell, inicia/actualiza el Gateway y el tÃºnel:
 
    ```powershell
    docker compose --project-name myf_perfumes_sistema_final_2026 --file .\docker-compose.yml --env-file .\.env --profile cloudflare up -d --build gateway cloudflared
    ```
 
-El backend y el túnel deben permanecer activos en la PC para que la tienda pública pueda consultar el catálogo. Las imágenes y comprobantes siguen dependiendo del volumen local `uploads`. `runtime-config.js` conserva el comportamiento local para Docker; no pongas el token de Cloudflare en Netlify ni en archivos versionados.
+El backend y el tÃºnel deben permanecer activos en la PC para que la tienda pÃºblica pueda consultar el catÃ¡logo. Las imÃ¡genes y comprobantes siguen dependiendo del volumen local `uploads`. `runtime-config.js` conserva el comportamiento local para Docker; no pongas el token de Cloudflare en Netlify ni en archivos versionados.
 
-Netlify aplica los encabezados HTTP definidos en `frontend/_headers`, incluida una CSP obligatoria. Los scripts quedan limitados al mismo origen; los estilos inline siguen permitidos por el HTML existente. Se usan fuentes del sistema para evitar depender de Google Fonts. Mientras se utilice Quick Tunnel, las conexiones e imágenes de la API se permiten desde `*.trycloudflare.com`; si cambia el mecanismo/hostname del túnel, ajusta esos orígenes y vuelve a desplegar. Estas reglas aplican a los archivos estáticos de Netlify, no a las respuestas del API que pasan por Cloudflare Tunnel.
+Netlify aplica los encabezados HTTP definidos en `frontend/_headers`, incluida una CSP obligatoria. Los scripts quedan limitados al mismo origen; los estilos inline siguen permitidos por el HTML existente. Se usan fuentes del sistema para evitar depender de Google Fonts. Mientras se utilice Quick Tunnel, las conexiones e imÃ¡genes de la API se permiten desde `*.trycloudflare.com`; si cambia el mecanismo/hostname del tÃºnel, ajusta esos orÃ­genes y vuelve a desplegar. Estas reglas aplican a los archivos estÃ¡ticos de Netlify, no a las respuestas del API que pasan por Cloudflare Tunnel.
 
 ## Pruebas unitarias JUnit
 
-Las pruebas Java están en `src/test/java` de los cinco módulos:
+Las pruebas Java estÃ¡n en `src/test/java` de los cinco mÃ³dulos:
 
 - Gateway: `gateway-service/src/test/java/com/myf/gateway/JwtGatewayFilterTest.java`
-- Autenticación: `auth-service/src/test/java/com/myf/auth/service/AuthServiceTest.java`
+- AutenticaciÃ³n: `auth-service/src/test/java/com/myf/auth/service/AuthServiceTest.java`
 - Productos: `product-service/src/test/java/com/myf/product/service/ProductoServiceTest.java`
 - Inventario: `inventory-service/src/test/java/com/myf/inventory/service/InventarioServiceTest.java`
-- Alertas: `inventory-service/src/test/java/com/myf/inventory/service/AlertListenerTest.java`
+- Alertas: `alert-service/src/test/java/com/myf/alert/service/AlertListenerTest.java`
 - Ventas: `sales-service/src/test/java/com/myf/sales/service/VentaServiceTest.java`
-- Reportes: `sales-service/src/test/java/com/myf/sales/service/ReportListenerTest.java`
+- Reportes: `report-service/src/test/java/com/myf/report/service/ReportListenerTest.java`
 
-Desde PowerShell, situado en la raíz exterior del repositorio, ejecuta el comando del servicio que quieres probar. Por ejemplo:
+Desde PowerShell, situado en la raÃ­z exterior del repositorio, ejecuta el comando del servicio que quieres probar. Por ejemplo:
 
 ```powershell
 mvn -pl inventory-service test
 ```
 
-Para ejecutar otro servicio, reemplaza `inventory-service` por `gateway-service`, `auth-service`, `product-service` o `sales-service`. Alertas y reportes se prueban desde sus módulos integrados. Cada comando ejecuta pruebas del módulo seleccionado y genera evidencia independiente. No requiere iniciar SQL Server ni RabbitMQ porque las dependencias externas se simulan. Surefire escribe archivos XML y TXT en `target/surefire-reports/` del módulo; se regeneran en cada ejecución y no se conservan en Git. El [informe de pruebas](UNIT-TEST-REPORT.md) resume los módulos y comandos.
+Para ejecutar otro servicio, reemplaza `inventory-service` por `gateway-service`, `auth-service`, `product-service`, `sales-service`, `alert-service` o `report-service`. Cada comando ejecuta pruebas del mÃ³dulo seleccionado y genera evidencia independiente. No requiere iniciar SQL Server ni RabbitMQ porque las dependencias externas se simulan. Surefire escribe archivos XML y TXT en `target/surefire-reports/` del mÃ³dulo; se regeneran en cada ejecuciÃ³n y no se conservan en Git. El [informe de pruebas](UNIT-TEST-REPORT.md) resume los mÃ³dulos y comandos.
 
-## Entorno desechable para integración
+## Entorno desechable para integraciÃ³n
 
 Para iniciar SQL Server y RabbitMQ aislados de la base principal:
 
@@ -414,9 +360,9 @@ Para iniciar SQL Server y RabbitMQ aislados de la base principal:
 .\integration-env-start.ps1
 ```
 
-Este entorno usa SQL Server en `localhost:14330` con las cuatro bases de negocio y RabbitMQ en `localhost:5673`. Para retirarlo, ejecuta `.\integration-env-stop.ps1`; no afecta los contenedores ni los volúmenes de la aplicación principal.
+Este entorno usa SQL Server en `localhost:14330` con las cuatro bases de negocio y RabbitMQ en `localhost:5673`. Para retirarlo, ejecuta `.\integration-env-stop.ps1`; no afecta los contenedores ni los volÃºmenes de la aplicaciÃ³n principal.
 
-## Prueba rápida
+## Prueba rÃ¡pida
 
 Con todos los servicios encendidos:
 
@@ -424,18 +370,29 @@ Con todos los servicios encendidos:
 .\smoke-test.ps1
 ```
 
-El script comprueba login, catálogo público, inventario y dashboard.
+El script comprueba login, catÃ¡logo pÃºblico, inventario y dashboard.
 
 ## Seguridad
 
-Para producción:
+Para producciÃ³n:
 
 - Cambiar `JWT_SECRET`.
-- Cambiar contraseña SQL Server.
+- Cambiar contraseÃ±a SQL Server.
 - Cambiar credenciales RabbitMQ.
-- Cambiar contraseña del usuario administrador.
+- Cambiar contraseÃ±a del usuario administrador.
 - Usar HTTPS.
 - Restringir CORS a los dominios reales.
 - No subir `.env` a Git.
 
-`.env` ya está contemplado en `.gitignore`.
+`.env` ya estÃ¡ contemplado en `.gitignore`.
+
+
+
+
+
+
+
+
+
+
+

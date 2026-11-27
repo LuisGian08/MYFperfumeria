@@ -25,11 +25,11 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/productos")
-@Tag(name = "Productos", description = "Consulta pública y administración de productos y presentaciones.")
+@Tag(name = "Productos", description = "Consulta pÃºblica y administraciÃ³n de productos y presentaciones.")
 @OpenAPIDefinition(info = @Info(title = "MYF Perfumes - Productos", version = "1.0.0",
-        description = "Catálogo de perfumes con presentaciones de botella y decant. Las operaciones de escritura requieren JWT."))
+        description = "CatÃ¡logo de perfumes con presentaciones de botella y decant. Las operaciones de escritura requieren JWT."))
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
-        description = "Token JWT obtenido en el servicio de autenticación.")
+        description = "Token JWT obtenido en el servicio de autenticaciÃ³n.")
 public class ProductoController {
 
     private final ProductoService service;
@@ -39,13 +39,13 @@ public class ProductoController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar catálogo público", description = "Devuelve solo datos comerciales públicos y los identificadores necesarios para crear pedidos.")
+    @Operation(summary = "Listar catÃ¡logo pÃºblico", description = "Devuelve solo datos comerciales pÃºblicos y los identificadores necesarios para crear pedidos.")
     public Object listar() {
         return service.listarCatalogo();
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Consultar producto público", description = "Obtiene datos comerciales de un producto activo, sin costos ni estados internos.")
+    @Operation(summary = "Consultar producto pÃºblico", description = "Obtiene datos comerciales de un producto activo, sin costos ni estados internos.")
     public ResponseEntity<?> obtener(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(service.obtenerCatalogo(id));
@@ -56,12 +56,12 @@ public class ProductoController {
     }
 
     @PostMapping
-    @Operation(summary = "Crear producto", description = "Crea un producto con una o más presentaciones activas.",
+    @Operation(summary = "Crear producto", description = "Crea un producto con las tres presentaciones obligatorias.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
                             examples = @ExampleObject(name = "Perfume con botella y decant",
-                                    value = "{\"categoriaId\":1,\"marcaId\":1,\"codigo\":\"MYF-001\",\"nombre\":\"Perfume de muestra\",\"descripcion\":\"Fragancia\",\"tipo\":\"PERFUME\",\"volumenMl\":100,\"genero\":\"UNISEX\",\"precio\":250,\"costo\":150,\"imagenUrl\":null,\"presentaciones\":[{\"tipo\":\"BOTELLA\",\"volumenMl\":100,\"precio\":250,\"costo\":150,\"activo\":true},{\"tipo\":\"DECANT\",\"volumenMl\":10,\"precio\":35,\"costo\":15,\"activo\":true}]}"))),
+                                    value = "{\"categoriaId\":1,\"marcaId\":1,\"codigo\":\"MYF-001\",\"nombre\":\"Perfume de muestra\",\"descripcion\":\"Fragancia\",\"notasSalida\":\"Bergamota\",\"notasCorazon\":\"Rosa\",\"notasFondo\":\"Vainilla\",\"genero\":\"UNISEX\",\"imagenUrl\":null,\"presentaciones\":[{\"tipo\":\"BOTELLA\",\"volumenMl\":100,\"precio\":250},{\"tipo\":\"DECANT_10ML\",\"volumenMl\":10,\"precio\":35},{\"tipo\":\"DECANT_5ML\",\"volumenMl\":5,\"precio\":20}]}"))),
             responses = @ApiResponse(responseCode = "201", description = "Producto creado"))
     public ResponseEntity<?> crear(@Valid @RequestBody ProductoRequest r) {
         try {
@@ -88,11 +88,11 @@ public class ProductoController {
     }
 
     @PutMapping("/{id}/estado")
-    @Operation(summary = "Cambiar estado del producto", description = "Activa o desactiva el producto y sus presentaciones sin eliminar su historial.",
+    @Operation(summary = "Cambiar estado del producto", description = "Activa o desactiva el producto sin borrar sus presentaciones.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
-                            examples = @ExampleObject(value = "{\"estado\":\"INACTIVO\"}"))))
+                                    examples = @ExampleObject(value = "{\"estado\":\"ACTIVO\"}"))))
     public ResponseEntity<?> cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoProductoRequest request) {
         try {
             return ResponseEntity.ok(service.cambiarEstado(id, request.estado()));
@@ -169,3 +169,5 @@ public class ProductoController {
         }
     }
 }
+
+

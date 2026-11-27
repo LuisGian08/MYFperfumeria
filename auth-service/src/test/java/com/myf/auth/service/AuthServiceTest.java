@@ -2,7 +2,9 @@ package com.myf.auth.service;
 
 import com.myf.auth.dto.AuthResponse;
 import com.myf.auth.dto.RegisterRequest;
+import com.myf.auth.entity.Rol;
 import com.myf.auth.entity.Usuario;
+import com.myf.auth.repository.RolRepository;
 import com.myf.auth.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,48 +14,55 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
-    @Mock
-    private UsuarioRepository repository;
-    @Mock
-    private PasswordEncoder passwordEncoder;
-    @Mock
-    private JwtService jwtService;
-
+    @Mock private UsuarioRepository repository;
+    @Mock private RolRepository roles;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private JwtService jwtService;
     private AuthService service;
 
     @BeforeEach
     void setUp() {
-        service = new AuthService(repository, passwordEncoder, jwtService);
+        service = new AuthService(repository, roles, passwordEncoder, jwtService);
     }
 
     @Test
-    void registerPersistsEncodedPasswordAndReturnsToken() {
-        RegisterRequest request = new RegisterRequest("Ana", "Pérez", "ANA@example.com", "clave-segura");
-        when(repository.existsByEmailIgnoreCase(request.email())).thenReturn(false);
+    void registerCreatesClientWithEncodedPasswordAndRole() {
+        RegisterRequest request = new RegisterRequest("Ana", "Perez", "12345678", "ANA@example.com", null, "ana123", "clave-segura");
+        when(repository.existsByUsuarioIgnoreCase("ana123")).thenReturn(false);
+        when(repository.existsByCorreoIgnoreCase("ana@example.com")).thenReturn(false);
+        when(repository.existsByDni("12345678")).thenReturn(false);
+        Rol clientRole = new Rol();
+        clientRole.setNombre("CLIENTE");
+        when(roles.findByNombreIgnoreCase("CLIENTE")).thenReturn(Optional.of(clientRole));
         when(passwordEncoder.encode(request.password())).thenReturn("hash-seguro");
         when(repository.save(any(Usuario.class))).thenAnswer(invocation -> {
-            Usuario usuario = invocation.getArgument(0);
-            usuario.setId(42L);
-            return usuario;
+            Usuario user = invocation.getArgument(0);
+            user.setId(42L);
+            return user;
         });
         when(jwtService.create(any(Usuario.class))).thenReturn("jwt-de-prueba");
 
-        AuthResponse response = service.register(request);
+        AuthResponse response = service.registerClient(request);
 
         assertThat(response.token()).isEqualTo("jwt-de-prueba");
-        assertThat(response.userId()).isEqualTo(42L);
-        assertThat(response.email()).isEqualTo("ana@example.com");
-        assertThat(response.nombres()).isEqualTo("Ana");
+        assertThat(response.id()).isEqualTo(42L);
+        assertThat(response.usuario()).isEqualTo("ana123");
+        assertThat(response.correo()).isEqualTo("ana@example.com");
+        assertThat(response.nombre()).isEqualTo("Ana");
+        assertThat(response.roles()).containsExactly("CLIENTE");
 
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getPasswordHash()).isEqualTo("hash-seguro");
+        assertThat(captor.getValue().getDni()).isEqualTo("12345678");
         verify(passwordEncoder).encode(request.password());
         verify(jwtService).create(captor.getValue());
     }

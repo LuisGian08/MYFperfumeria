@@ -1,13 +1,7 @@
 $kind: http-request
-url: http://localhost:8080/api/auth/login
+url: http://localhost:8080/api/auth/login/admin
 method: POST
 body:
   type: json
-  content: "{\r
-
-    \  \"email\": \"admin@myf.local\",\r
-
-    \  \"password\": \"{{adminPassword}}\"\r
-
-    }"
+  content: "{\"usuario\":\"admin\",\"password\":\"{{adminPassword}}\"}"
 order: 1000

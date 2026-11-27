@@ -10,7 +10,7 @@ public class ReporteVentaDiaria {
  @Column(name="UnidadesVendidas",nullable=false) private Integer unidadesVendidas=0;
  @Column(name="BotellasVendidas",nullable=false) private Integer botellasVendidas=0;
  @Column(name="DecantsVendidos",nullable=false) private Integer decantsVendidos=0;
- @Column(name="TotalVentas",nullable=false) private BigDecimal totalVentas=BigDecimal.ZERO;
+ @Column(name="TotalVentas",nullable=false,precision=19,scale=2) private BigDecimal totalVentas=BigDecimal.ZERO;
  @Column(name="FechaActualizacion",nullable=false) private LocalDateTime fechaActualizacion=LocalDateTime.now();
  @PreUpdate void u(){fechaActualizacion=LocalDateTime.now();}
  public Long getId(){return id;} public LocalDate getFecha(){return fecha;} public void setFecha(LocalDate v){fecha=v;}

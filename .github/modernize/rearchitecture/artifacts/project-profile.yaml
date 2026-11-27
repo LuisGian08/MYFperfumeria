@@ -1,0 +1,55 @@
+project:
+  scope_path: "."
+  loc: 8473
+  languages: [Java, JavaScript]
+  git: true
+  structure:
+    alert-service: "Java service"
+    auth-service: "Java service"
+    database: "Database schema and initialization resources"
+    frontend: "Web frontend"
+    gateway-service: "Java API gateway"
+    inventory-service: "Java service"
+    product-service: "Java service"
+    report-service: "Java service"
+    sales-service: "Java service"
+    MYF_Perfumes_Sistema_Final_2026: "Nested duplicate project tree; reconciliation source"
+    monitoring: "Present in the nested project tree"
+    postman: "API request and validation resources"
+    uploads: "Uploaded application data"
+  notes: "Small Java/JavaScript microservice repository with an embedded duplicate project tree; canonical root remains the outer repository. LOC includes both trees."
+
+assessment:
+  change_type: upgrade
+  rationale: |
+    The request consolidates two copies of the existing application into the
+    outer repository without changing its technologies or architecture.
+    Recon found 8,473 nonblank Java and JavaScript lines and a small set of
+    service/frontend modules, so grouping is not warranted.
+  transformations:
+    - fromStack: "Existing Java microservices and JavaScript frontend"
+      fromStackVersion:
+      toStack: "Existing Java microservices and JavaScript frontend"
+      toStackVersion:
+  grouping_needed: false
+  deep_planning: undecided
+
+progress_sync:
+  run_id: "427d1c46-f5f1-487c-8fe4-3508092d6646"
+  grouping_mode: none
+  execution_mode:
+  plan_start_time: "2026-11-16T20:13:50Z"
+  plan_completed_time:
+  execution_start_time:
+  execution_completed_time:
+  validation_start_time:
+  validation_completed_time:
+  total_phases:
+  completed_phases: 0
+  total_modules: 9
+  completed_modules: 0
+  total_tasks:
+  completed_tasks: 0
+  total_commits: 0
+  build_verified: false
+  test_verified: false

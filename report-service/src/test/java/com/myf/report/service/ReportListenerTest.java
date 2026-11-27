@@ -38,7 +38,7 @@ class ReportListenerTest {
         ReportListener listener = new ReportListener(ventas, productos, procesados, json);
         LocalDate date = LocalDate.of(2026, 11, 15);
         SaleCreatedEvent event = new SaleCreatedEvent(101L, "V-TEST-101", date, new BigDecimal("70.00"),
-                List.of(new SaleCreatedEvent.Item(12L, 33L, "Perfume de prueba", "DECANT",
+                List.of(new SaleCreatedEvent.Item(12L, 33L, "Perfume de prueba", "DECANT_10ML",
                         new BigDecimal("10"), 2, new BigDecimal("70.00"))));
         when(procesados.existsByVentaId(101L)).thenReturn(false);
         when(ventas.findByFecha(date)).thenReturn(Optional.empty());

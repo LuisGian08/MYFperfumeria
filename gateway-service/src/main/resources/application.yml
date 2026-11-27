@@ -11,6 +11,9 @@ spring:
             - id: auth
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates: [ Path=/api/auth/** ]
+            - id: auth-clients
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates: [ Path=/api/clientes/** ]
             - id: products
               uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
               predicates:
@@ -25,12 +28,12 @@ spring:
             - id: sales
               uri: ${SALES_SERVICE_URL:http://localhost:8084}
               predicates:
-                - "Path=/api/ventas/**,/api/clientes/**"
+                - "Path=/api/ventas/**"
             - id: alerts
-              uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+              uri: ${ALERT_SERVICE_URL:http://localhost:8083}
               predicates: [ Path=/api/alertas/** ]
             - id: reports
-              uri: ${SALES_SERVICE_URL:http://localhost:8084}
+              uri: ${REPORT_SERVICE_URL:http://localhost:8084}
               predicates: [ Path=/api/reportes/** ]
             - id: openapi-auth
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
@@ -43,19 +46,15 @@ spring:
             - id: openapi-inventory
               uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
               predicates: [ Path=/v3/api-docs/inventory ]
-              filters: [ "RewritePath=/v3/api-docs/inventory, /v3/api-docs" ]
             - id: openapi-sales
               uri: ${SALES_SERVICE_URL:http://localhost:8084}
               predicates: [ Path=/v3/api-docs/sales ]
-              filters: [ "RewritePath=/v3/api-docs/sales, /v3/api-docs" ]
             - id: openapi-alerts
-              uri: ${INVENTORY_SERVICE_URL:http://localhost:8083}
+              uri: ${ALERT_SERVICE_URL:http://localhost:8083}
               predicates: [ Path=/v3/api-docs/alerts ]
-              filters: [ "RewritePath=/v3/api-docs/alerts, /v3/api-docs" ]
             - id: openapi-reports
-              uri: ${SALES_SERVICE_URL:http://localhost:8084}
+              uri: ${REPORT_SERVICE_URL:http://localhost:8084}
               predicates: [ Path=/v3/api-docs/reports ]
-              filters: [ "RewritePath=/v3/api-docs/reports, /v3/api-docs" ]
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
@@ -68,6 +67,10 @@ springdoc:
         url: /v3/api-docs/inventory
       - name: Sales
         url: /v3/api-docs/sales
+      - name: Alerts
+        url: /v3/api-docs/alerts
+      - name: Reports
+        url: /v3/api-docs/reports
 management:
   endpoints:
     web:
@@ -80,4 +83,4 @@ jwt:
   secret: ${JWT_SECRET:MYF-Perfumes-Dev-Secret-Key-Change-In-Production-2026-12345}
 myf:
   cors:
-    allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5500,http://127.0.0.1:5500}"
+    allowed-origins: "${CORS_ALLOWED_ORIGINS:http://localhost:5501,http://127.0.0.1:5501}"

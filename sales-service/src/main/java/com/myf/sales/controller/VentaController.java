@@ -24,11 +24,11 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/ventas")
-@Tag(name = "Ventas y pedidos", description = "Registro de ventas, checkout público y gestión de estados.")
+@Tag(name = "Ventas y pedidos", description = "Registro de ventas, pedidos y gestión de estados.")
 @OpenAPIDefinition(info = @Info(title = "MYF Perfumes - Ventas", version = "1.0.0",
-        description = "Ventas recalculan precios desde el catálogo y validan el inventario antes de registrar."))
+        description = "Ventas recalculan precios desde el catÃ¡logo y validan el inventario antes de registrar."))
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
-        description = "Token JWT obtenido en el servicio de autenticación.")
+        description = "Token JWT obtenido en el servicio de autenticaciÃ³n.")
 public class VentaController {
 
  private final VentaService service;
@@ -42,7 +42,7 @@ public class VentaController {
  // ======================================================
 
  @GetMapping
- @Operation(summary = "Listar ventas", description = "Lista las ventas ordenadas desde la más reciente.", security = @SecurityRequirement(name = "bearerAuth"))
+ @Operation(summary = "Listar ventas", description = "Lista las ventas ordenadas desde la mÃ¡s reciente.", security = @SecurityRequirement(name = "bearerAuth"))
  public Object listar() {
   return service.listar();
  }
@@ -78,20 +78,20 @@ public class VentaController {
  // ======================================================
 
  @PostMapping
- @Operation(summary = "Registrar venta administrativa", description = "Registra una venta de administración y descuenta stock. El descuento se valida en el servidor.",
+ @Operation(summary = "Registrar venta administrativa", description = "Registra una venta de administraciÃ³n y descuenta stock. El descuento se valida en el servidor.",
          security = @SecurityRequirement(name = "bearerAuth"),
          requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                  content = @Content(mediaType = "application/json",
                          examples = @ExampleObject(name = "Venta administrativa",
-                                 value = "{\"usuarioId\":1,\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Venta en tienda\",\"canal\":\"ADMIN\",\"cliente\":null,\"items\":[{\"productoId\":1,\"presentacionId\":1,\"cantidad\":1}]}"))))
+                                 value = "{\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Venta en tienda\",\"canal\":\"ADMIN\",\"items\":[{\"productoId\":1,\"presentacionId\":1,\"cantidad\":1}]}"))))
  public ResponseEntity<?> crear(
-         @Valid @RequestBody VentaRequest r) {
+         @Valid @RequestBody VentaRequest r, @RequestHeader("X-User-Id") Long userId) {
 
   try {
 
    return ResponseEntity.status(201)
            .body(
-                   service.crear(r, false)
+                   service.crear(r, false, userId)
            );
 
   } catch (Exception e) {
@@ -111,19 +111,19 @@ public class VentaController {
  // ======================================================
 
  @PostMapping("/checkout")
- @Operation(summary = "Crear pedido desde la tienda", description = "Endpoint público. Recalcula precios y verifica stock en el backend; no acepta descuentos del cliente.",
+ @Operation(summary = "Crear pedido desde la tienda", description = "Requiere JWT de CLIENTE. Recalcula precios y verifica stock en el backend; no acepta descuentos del cliente.",
          requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                  content = @Content(mediaType = "application/json",
-                         examples = @ExampleObject(name = "Checkout público",
-                                 value = "{\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Entregar por la tarde\",\"canal\":\"WEB\",\"cliente\":{\"nombre\":\"Ana Pérez\",\"telefono\":\"999123456\",\"email\":\"ana@example.com\",\"direccion\":\"Lima\"},\"items\":[{\"productoId\":1,\"presentacionId\":2,\"cantidad\":2}]}"))))
+                         examples = @ExampleObject(name = "Checkout pÃºblico",
+                                 value = "{\"descuento\":0,\"metodoPago\":\"YAPE\",\"observacion\":\"Entregar por la tarde\",\"canal\":\"WEB\",\"tipoEntrega\":\"DELIVERY\",\"items\":[{\"productoId\":1,\"presentacionId\":2,\"cantidad\":2}]}"))))
  public ResponseEntity<?> checkout(
-         @Valid @RequestBody VentaRequest r) {
+         @Valid @RequestBody VentaRequest r, @RequestHeader("X-User-Id") Long userId) {
 
   try {
 
    return ResponseEntity.status(201)
            .body(
-                   service.crear(r, true)
+                   service.crear(r, true, userId)
            );
 
   } catch (Exception e) {
@@ -143,7 +143,7 @@ public class VentaController {
  // ======================================================
 
  @PutMapping("/{id}/estado")
- @Operation(summary = "Cambiar estado de pedido", description = "Actualiza el estado. Un pedido cancelado no se reactiva automáticamente.",
+ @Operation(summary = "Cambiar estado de pedido", description = "Actualiza el estado. Un pedido cancelado no se reactiva automÃ¡ticamente.",
          security = @SecurityRequirement(name = "bearerAuth"),
          requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                  content = @Content(mediaType = "application/json",
@@ -232,13 +232,15 @@ public class VentaController {
  @Operation(summary = "Subir comprobante de pago")
  public ResponseEntity<?> subirComprobante(
          @PathVariable Long id,
+         @RequestHeader("X-User-Id") Long userId,
+         @RequestHeader("X-User-Role") String role,
          @RequestParam("comprobante")
          MultipartFile comprobante) {
 
   try {
 
    // Verificar que exista el pedido
-   service.obtener(id);
+   service.validarAccesoVenta(id, userId, role);
 
    if (comprobante.isEmpty()) {
 
@@ -269,7 +271,7 @@ public class VentaController {
             );
    }
 
-   // Máximo 5 MB
+   // MÃ¡ximo 5 MB
    if (
            comprobante.getSize() >
                    5 * 1024 * 1024
@@ -370,3 +372,4 @@ public class VentaController {
   }
  }
 }
+

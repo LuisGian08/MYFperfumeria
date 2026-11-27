@@ -1,4 +1,4 @@
-x-sqlserver: &sqlserver
+﻿x-sqlserver: &sqlserver
   image: mcr.microsoft.com/mssql/server:2022-latest
   environment:
     ACCEPT_EULA: "Y"
@@ -45,6 +45,22 @@ services:
       - myf_sales_sql_data:/var/opt/mssql
       - ./database/backups:/var/opt/mssql/backup:ro
 
+  alert-db:
+    <<: *sqlserver
+    container_name: myf-alert-db
+    ports: [ "127.0.0.1:14335:1433" ]
+    volumes:
+      - myf_alert_sql_data:/var/opt/mssql
+      - ./database/backups:/var/opt/mssql/backup:ro
+
+  report-db:
+    <<: *sqlserver
+    container_name: myf-report-db
+    ports: [ "127.0.0.1:14336:1433" ]
+    volumes:
+      - myf_report_sql_data:/var/opt/mssql
+      - ./database/backups:/var/opt/mssql/backup:ro
+
   db-init-auth:
     <<: *db-init
     container_name: myf-db-init-auth
@@ -52,11 +68,17 @@ services:
       - ./database/Create_Auth_Database.sql:/scripts/Create_Database.sql:ro
     depends_on:
       - auth-db
-    command: >-
-      'SQLCMD=/opt/mssql-tools18/bin/sqlcmd;
-      if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi;
-      until "$$SQLCMD" -S auth-db -U sa -P "$$DB_PASSWORD" -C -Q "SELECT 1" >/dev/null 2>&1; do sleep 3; done;
-      "$$SQLCMD" -S auth-db -U sa -P "$$DB_PASSWORD" -C -i /scripts/Create_Database.sql'
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S auth-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Auth_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Auth_DB' AND state=0) SELECT 1; ELSE THROW 51001, 'MYF_Auth_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Auth_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S auth-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S auth-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Auth_DB') IS NULL THROW 50001, 'MYF_Auth_DB was not created', 1;"
 
   db-init-product:
     <<: *db-init
@@ -65,11 +87,17 @@ services:
       - ./database/Create_Product_Database.sql:/scripts/Create_Database.sql:ro
     depends_on:
       - product-db
-    command: >-
-      'SQLCMD=/opt/mssql-tools18/bin/sqlcmd;
-      if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi;
-      until "$$SQLCMD" -S product-db -U sa -P "$$DB_PASSWORD" -C -Q "SELECT 1" >/dev/null 2>&1; do sleep 3; done;
-      "$$SQLCMD" -S product-db -U sa -P "$$DB_PASSWORD" -C -i /scripts/Create_Database.sql'
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S product-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Producto_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Producto_DB' AND state=0) SELECT 1; ELSE THROW 51002, 'MYF_Producto_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Producto_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S product-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S product-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Producto_DB') IS NULL THROW 50002, 'MYF_Producto_DB was not created', 1;"
 
   db-init-inventory:
     <<: *db-init
@@ -78,11 +106,17 @@ services:
       - ./database/Create_Inventory_Database.sql:/scripts/Create_Database.sql:ro
     depends_on:
       - inventory-db
-    command: >-
-      'SQLCMD=/opt/mssql-tools18/bin/sqlcmd;
-      if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi;
-      until "$$SQLCMD" -S inventory-db -U sa -P "$$DB_PASSWORD" -C -Q "SELECT 1" >/dev/null 2>&1; do sleep 3; done;
-      "$$SQLCMD" -S inventory-db -U sa -P "$$DB_PASSWORD" -C -i /scripts/Create_Database.sql'
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S inventory-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Inventario_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Inventario_DB' AND state=0) SELECT 1; ELSE THROW 51003, 'MYF_Inventario_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Inventario_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S inventory-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S inventory-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Inventario_DB') IS NULL THROW 50003, 'MYF_Inventario_DB was not created', 1;"
 
   db-init-sales:
     <<: *db-init
@@ -91,11 +125,55 @@ services:
       - ./database/Create_Sales_Database.sql:/scripts/Create_Database.sql:ro
     depends_on:
       - sales-db
-    command: >-
-      'SQLCMD=/opt/mssql-tools18/bin/sqlcmd;
-      if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi;
-      until "$$SQLCMD" -S sales-db -U sa -P "$$DB_PASSWORD" -C -Q "SELECT 1" >/dev/null 2>&1; do sleep 3; done;
-      "$$SQLCMD" -S sales-db -U sa -P "$$DB_PASSWORD" -C -i /scripts/Create_Database.sql'
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S sales-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Venta_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Venta_DB' AND state=0) SELECT 1; ELSE THROW 51004, 'MYF_Venta_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Venta_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S sales-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S sales-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Venta_DB') IS NULL THROW 50004, 'MYF_Venta_DB was not created', 1;"
+
+  db-init-alert:
+    <<: *db-init
+    container_name: myf-db-init-alert
+    volumes:
+      - ./database/Create_Alert_Database.sql:/scripts/Create_Database.sql:ro
+    depends_on:
+      - alert-db
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S alert-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Alerta_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Alerta_DB' AND state=0) SELECT 1; ELSE THROW 51005, 'MYF_Alerta_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Alerta_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S alert-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S alert-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Alerta_DB') IS NULL THROW 50005, 'MYF_Alerta_DB was not created', 1;"
+
+  db-init-report:
+    <<: *db-init
+    container_name: myf-db-init-report
+    volumes:
+      - ./database/Create_Report_Database.sql:/scripts/Create_Database.sql:ro
+    depends_on:
+      - report-db
+    command:
+      - |
+        set -e
+        SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+        if [ ! -x "$$SQLCMD" ]; then SQLCMD=/opt/mssql-tools/bin/sqlcmd; fi
+        attempts=0
+        until "$$SQLCMD" -S report-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Reporte_DB') IS NULL OR EXISTS (SELECT 1 FROM sys.databases WHERE name=N'MYF_Reporte_DB' AND state=0) SELECT 1; ELSE THROW 51006, 'MYF_Reporte_DB is not ONLINE yet', 1;" >/dev/null 2>&1; do
+          attempts=$$((attempts+1)); if [ "$$attempts" -ge 180 ]; then echo 'Timed out waiting for MYF_Reporte_DB to become ONLINE.' >&2; exit 1; fi; sleep 3
+        done
+        "$$SQLCMD" -S report-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -i /scripts/Create_Database.sql
+        "$$SQLCMD" -S report-db -U sa -P "$$DB_PASSWORD" -C -b -V 16 -Q "IF DB_ID(N'MYF_Reporte_DB') IS NULL THROW 50006, 'MYF_Reporte_DB was not created', 1;"
 
   rabbitmq:
     image: rabbitmq:4-management
@@ -103,7 +181,7 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBIT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD}
-    ports: [ "5672:5672", "15672:15672" ]
+    ports: [ "127.0.0.1:${RABBITMQ_HOST_PORT:-5673}:5672", "127.0.0.1:${RABBITMQ_MANAGEMENT_HOST_PORT:-15673}:15672" ]
     healthcheck:
       test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
       interval: 10s
@@ -160,12 +238,15 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      ALERT_DB_URL: jdbc:sqlserver://alert-db:1433;databaseName=MYF_Alerta_DB;user=${DB_USER};password=${DB_PASSWORD};encrypt=true;trustServerCertificate=true
       RABBIT_HOST: rabbitmq
       RABBIT_PORT: 5672
       RABBIT_USER: ${RABBIT_USER}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD}
     depends_on:
       db-init-inventory:
+        condition: service_completed_successfully
+      db-init-alert:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
@@ -183,6 +264,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      REPORT_DB_URL: jdbc:sqlserver://report-db:1433;databaseName=MYF_Reporte_DB;user=${DB_USER};password=${DB_PASSWORD};encrypt=true;trustServerCertificate=true
       RABBIT_HOST: rabbitmq
       RABBIT_PORT: 5672
       RABBIT_USER: ${RABBIT_USER}
@@ -194,6 +276,8 @@ services:
     depends_on:
       db-init-sales:
         condition: service_completed_successfully
+      db-init-report:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
 
@@ -204,12 +288,14 @@ services:
     container_name: myf-gateway
     environment:
       JWT_SECRET: ${JWT_SECRET}
-      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:5500,http://127.0.0.1:5500}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:5501,http://127.0.0.1:5501}"
       AUTH_SERVICE_URL: http://auth:8081
       PRODUCT_SERVICE_URL: http://product:8082
       INVENTORY_SERVICE_URL: http://inventory:8083
       SALES_SERVICE_URL: http://sales:8084
-    ports: [ "8080:8080" ]
+      ALERT_SERVICE_URL: http://inventory:8083
+      REPORT_SERVICE_URL: http://sales:8084
+    ports: [ "127.0.0.1:${GATEWAY_HOST_PORT:-8088}:8080" ]
     depends_on:
       - auth
       - product
@@ -219,7 +305,7 @@ services:
   frontend:
     build: ./frontend
     container_name: myf-frontend
-    ports: [ "5500:80" ]
+    ports: [ "127.0.0.1:${FRONTEND_HOST_PORT:-5501}:80" ]
     volumes:
       - ./uploads:/usr/share/nginx/html/uploads:ro
     depends_on: [ gateway ]
@@ -271,5 +357,8 @@ volumes:
   myf_product_sql_data:
   myf_inventory_sql_data:
   myf_sales_sql_data:
+  myf_alert_sql_data:
+  myf_report_sql_data:
   myf_prometheus_data:
   myf_grafana_data:
+

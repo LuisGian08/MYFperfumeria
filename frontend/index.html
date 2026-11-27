@@ -3,75 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="MYF Perfumes - perfumes árabes, diseñador y decants de 5 ml, 10 ml y 30 ml.">
+  <meta name="description" content="MYF Perfumes: descubre fragancias, notas olfativas y presentaciones para tu estilo.">
   <title>MYF Perfumes | Tienda</title>
   <link rel="stylesheet" href="store.css">
 </head>
 <body>
-<div class="announce">Perfumes originales · Decants de 5 ml, 10 ml y 30 ml · Stock en tiempo real</div>
+
 <header class="site-header">
-  <a class="brand" href="#top"><span class="brand-mark">MYF</span><span><b>MYF Perfumes</b><small>Perfumería & Decants</small></span></a>
-  <nav class="desktop-nav"><a href="#catalogo">Catálogo</a><a href="#decants">Decants</a><a href="#nosotros">Nosotros</a></nav>
+  <a class="brand" href="#top"><span><b>MYF_Perfumes</b><small>THE FRAGRANCE EDIT</small></span></a>
+  <nav class="desktop-nav"><a href="#top">Inicio</a><a href="#catalogo">Colecci&oacute;n</a><a href="#como-comprar">C&oacute;mo comprar</a></nav>
   <div class="header-actions">
-    <button class="icon-button" id="openSearch" aria-label="Buscar">⌕</button>
-    <button class="cart-button" id="openCart">Carrito <span id="cartCount">0</span></button>
+    <button class="icon-button" id="openSearch" aria-label="Buscar">&#x2315;</button>
+    <button class="account-button" id="openAccount" aria-label="Iniciar sesi&oacute;n o crear cuenta">Iniciar sesi&oacute;n</button>
+    <button class="cart-button" id="openCart">Mi carrito <span id="cartCount">0</span></button>
   </div>
 </header>
-
 <main id="top">
-  <section class="hero">
+  <section class="hero editorial-hero">
     <div class="hero-copy">
-      <span class="eyebrow">Fragancias que dejan huella</span>
-      <h1>Tu próxima fragancia favorita está aquí.</h1>
-      <p>Descubre perfumes completos y prueba antes con decants. Elige 5 ml, 10 ml o 30 ml directamente desde cada fragancia.</p>
-      <div class="hero-actions"><a class="btn primary" href="#catalogo">Ver catálogo</a><a class="btn secondary" href="#decants">Explorar decants</a></div>
-      <div class="hero-points"><span>✓ Stock real</span><span>✓ Presentaciones flexibles</span><span>✓ Compra sencilla</span></div>
+      <span class="eyebrow">MYF PERFUMES &middot; COLECCI&Oacute;N ESPECIAL</span>
+      <h1>El arte de<br><em>dejar huella.</em></h1>
+      <p>Cada aroma cuenta una historia. Descubre nuestra colecci&oacute;n de fragancias, conoce sus notas olfativas y encuentra el perfume que va contigo.</p>
+      <div class="hero-actions"><a class="btn primary" href="#catalogo">Explorar colecci&oacute;n <span aria-hidden="true">&#x2192;</span></a></div>
+      <div class="hero-points"><span>&#x2726; Fragancias para tu estilo</span><span>&#x25C7; Variedad de marcas</span></div>
     </div>
-    <div class="hero-art" aria-hidden="true">
-      <div class="bottle bottle-one"><span>MYF</span><i>100 ml</i></div>
-      <div class="bottle bottle-two"><span>DECANT</span><i>10 ml</i></div>
-      <div class="glow"></div>
+    <div class="hero-carousel" aria-label="Perfumes destacados">
+      <button class="hero-arrow hero-prev" id="heroPrev" type="button" aria-label="Perfume anterior">&#x2039;</button>
+      <button class="hero-feature" id="heroFeature" type="button" aria-label="Ver perfume destacado">
+        <div class="hero-image-wrap"><img id="heroImage" alt="Perfume destacado"></div>
+        <span class="hero-feature-label"><small>PERFUME DESTACADO</small><b id="heroName">MYF Perfumes</b><i id="heroBrand"></i></span>
+      </button>
+      <button class="hero-arrow hero-next" id="heroNext" type="button" aria-label="Siguiente perfume">&#x203A;</button>
+      <div class="hero-dots" id="heroDots" aria-label="Elegir perfume destacado"></div>
     </div>
   </section>
-
-  <section class="benefits">
-    <article><b>Perfume completo</b><span>Botellas originales listas para llevar.</span></article>
-    <article><b>Decants</b><span>Prueba 5 ml, 10 ml o 30 ml antes de decidir.</span></article>
-    <article><b>Disponibilidad real</b><span>El sistema confirma existencias al completar el pedido.</span></article>
-  </section>
-
+  <section class="editorial-strip" aria-label="Ventajas de la tienda"><span>&#x2726; Fragancias para tu estilo</span><span>&#x25C7; Variedad de marcas</span><span>&#x2713; Compra sencilla</span><span>&#x2661; Atenci&oacute;n personalizada</span></section>
   <section class="catalog-section" id="catalogo">
-    <div class="section-heading">
-      <div><span class="eyebrow">Catálogo</span><h2>Nuestras fragancias</h2><p id="productCount">Cargando productos...</p></div>
-      <button class="filter-toggle" id="filterButton">Filtros</button>
-    </div>
+    <div class="section-heading"><div><span class="eyebrow">DESCUBRE TU PR&Oacute;XIMO PERFUME</span><h2>Nuestra colecci&oacute;n</h2><p id="productCount">Cargando productos...</p></div><button class="filter-toggle" id="filterButton" aria-expanded="true">Filtros</button></div>
     <div class="catalog-tools" id="filtersPanel">
-      <label class="search-field"><span>⌕</span><input id="searchProduct" placeholder="Buscar perfume o marca"></label>
+      <label class="search-field"><span>&#x2315;</span><input id="searchProduct" placeholder="Buscar perfume o marca"></label>
       <select id="filterBrand"><option value="">Todas las marcas</option></select>
-      <select id="filterCategory"><option value="">Todas las categorías</option></select>
-      <select id="filterType"><option value="">Todas las presentaciones</option><option value="BOTELLA">Botella</option><option value="DECANT">Decants</option></select>
+      <select id="filterCategory"><option value="">Todas las categor&iacute;as</option></select>
       <button class="text-button" id="clearFilters">Limpiar</button>
     </div>
-    <div class="product-grid" id="catalogProducts"><div class="loading-card">Cargando catálogo...</div></div>
+    <div class="product-grid" id="catalogProducts"><div class="loading-card">Cargando cat&aacute;logo...</div></div>
   </section>
-
-  <section class="decant-banner" id="decants">
-    <div><span class="eyebrow light">Descubre sin arriesgar</span><h2>Prueba primero con un decant.</h2><p>Escoge 5 ml, 10 ml o 30 ml. Confirmamos la disponibilidad real al completar tu pedido.</p></div>
-    <a class="btn light-btn" href="#catalogo" data-decant-filter>Ver decants</a>
-  </section>
-
-  <section class="about" id="nosotros">
-    <span class="eyebrow">MYF Perfumes</span><h2>Más que vender perfumes: ayudarte a encontrar el indicado.</h2><p>Una tienda pensada para explorar, comparar presentaciones y comprar con disponibilidad validada al confirmar el pedido.</p>
-  </section>
+  <section class="about" id="nosotros"><span class="eyebrow">MYF PERFUMES</span><h2>M&aacute;s que vender perfumes: ayudarte a encontrar el indicado.</h2><p>Una tienda pensada para explorar la colecci&oacute;n, comparar presentaciones y comprar con disponibilidad validada al confirmar el pedido.</p></section>
+  <section class="how-to-buy" id="como-comprar"><span class="eyebrow">UNA EXPERIENCIA SENCILLA</span><h2>Tu pr&oacute;xima fragancia, en tres pasos.</h2><div class="buy-steps">
+    <article><span>01</span><h3>Descubre</h3><p>Explora la colecci&oacute;n y conoce las notas olfativas de cada perfume.</p></article>
+    <article><span>02</span><h3>Elige</h3><p>Abre el detalle, escoge botella o decant y a&ntilde;&aacute;delo al carrito.</p></article>
+    <article><span>03</span><h3>Confirma</h3><p>Inicia sesi&oacute;n y env&iacute;a tu pedido para coordinar disponibilidad, pago y entrega.</p></article>
+  </div></section>
 </main>
 
-<footer><div class="brand footer-brand"><span class="brand-mark">MYF</span><span><b>MYF Perfumes</b><small>Perfumería & Decants</small></span></div><p>© 2026 MYF Perfumes. Todos los derechos reservados.</p><a href="admin.html">Acceso administrativo</a></footer>
+<footer class="site-footer"><div class="footer-main"><a class="footer-logo" href="#top">MYF_Perfumes<small>THE FRAGRANCE EDIT</small></a><p>Fragancias que acompa&ntilde;an tu historia.</p><nav><a href="#top">Inicio</a><a href="#catalogo">Colecci&oacute;n</a><a href="#como-comprar">C&oacute;mo comprar</a><a href="admin.html">Acceso administrativo</a></nav></div><div class="footer-bottom"><span>&copy; 2026 MYF Perfumes</span><span>Una selecci&oacute;n hecha para dejar huella.</span><span>Per&uacute;</span></div></footer>
 
 <div class="overlay" id="productOverlay"></div>
-<aside class="product-drawer" id="productPanel" aria-hidden="true">
-  <button class="drawer-close" id="closeProduct">×</button>
+<div class="product-modal" id="productPanel" aria-hidden="true" role="dialog" aria-modal="true">
+  <button class="drawer-close" id="closeProduct" type="button" aria-label="Cerrar">&times;</button>
   <div id="productDetail"></div>
-</aside>
+</div>
 
 <div class="overlay" id="cartOverlay"></div>
 <aside class="cart-panel" id="cartPanel" aria-hidden="true">
@@ -79,6 +70,35 @@
   <div class="cart-items" id="cartItems"></div>
   <div class="cart-summary"><div><span>Subtotal</span><b id="cartSubtotal">S/ 0.00</b></div><div class="total"><span>Total</span><b id="cartTotal">S/ 0.00</b></div><button class="btn primary full" id="checkoutButton">Continuar compra</button></div>
 </aside>
+
+<div class="modal-wrap" id="accountModal" aria-hidden="true">
+  <div class="modal-card account-card">
+    <button class="drawer-close" id="closeAccount" type="button" aria-label="Cerrar">&times;</button>
+    <span class="eyebrow">Cuenta MYF</span><h2 id="accountTitle">Mi cuenta</h2>
+    <div id="accountForms">
+      <div class="account-tabs"><button type="button" id="showClientLogin" class="active">Iniciar sesi&oacute;n</button><button type="button" id="showClientRegister">Crear cuenta</button></div>
+      <form id="clientLoginForm">
+        <p class="account-hint">Ingresa con el usuario y la contrase&ntilde;a de tu cuenta de cliente.</p>
+        <label>Usuario<input id="clientUsername" autocomplete="username" required maxlength="32"></label>
+        <label>Contrase&ntilde;a<input id="clientPassword" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary full" type="submit">Ingresar a la tienda</button><p class="form-message" id="clientLoginMsg"></p>
+      </form>
+      <form id="clientRegisterForm" hidden>
+        <div class="form-grid">
+          <label>Nombre<input id="clientFirstName" required maxlength="100" autocomplete="given-name"></label>
+          <label>Apellido<input id="clientLastName" required maxlength="100" autocomplete="family-name"></label>
+          <label>DNI (8 d&iacute;gitos)<input id="clientDni" required inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off"></label>
+          <label>Correo<input id="clientEmail" type="email" required maxlength="150" autocomplete="email"></label>
+        </div>
+        <label>Direcci&oacute;n (opcional)<input id="clientAddress" maxlength="500" autocomplete="street-address"></label>
+        <label>Usuario<input id="clientNewUsername" required minlength="4" maxlength="32" pattern="[A-Za-z0-9._\-]{4,32}" autocomplete="username"></label>
+        <label>Contrase&ntilde;a (m&iacute;nimo 8 caracteres)<input id="clientNewPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <button class="btn primary full" type="submit">Crear cuenta de cliente</button><p class="form-message" id="clientRegisterMsg"></p>
+      </form>
+    </div>
+    <div id="accountSignedIn" hidden><p id="accountWelcome"></p><button class="btn secondary full" id="clientLogout" type="button">Cerrar sesi&oacute;n</button></div>
+  </div>
+</div>
 
 <div class="modal-wrap" id="checkoutModal" aria-hidden="true">
   <div class="modal-card">
@@ -90,17 +110,12 @@
 
         <label>
           Nombre completo
-          <input id="customerName" required>
+          <input id="customerName" readonly required>
         </label>
 
-        <label>
-          Teléfono
-          <input id="customerPhone" required>
-        </label>
-
-        <label>
+<label>
           Correo
-          <input id="customerEmail" type="email">
+          <input id="customerEmail" type="email" readonly>
         </label>
 
       </div>
@@ -127,6 +142,7 @@
 
           <input
                   id="customerAddress"
+                  maxlength="500"
                   placeholder="Ej. Av. Lima 123, referencia..."
           >
 
@@ -249,3 +265,4 @@
 <script src="store.js"></script>
 </body>
 </html>
+

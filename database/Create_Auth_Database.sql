@@ -1,2 +1,48 @@
+USE master;
+GO
 IF DB_ID(N'MYF_Auth_DB') IS NULL CREATE DATABASE MYF_Auth_DB;
+GO
+
+USE MYF_Auth_DB;
+GO
+
+IF OBJECT_ID(N'dbo.Rol', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Rol (
+        Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Rol PRIMARY KEY,
+        Nombre NVARCHAR(30) NOT NULL CONSTRAINT UQ_Rol_Nombre UNIQUE,
+        Descripcion NVARCHAR(100) NULL
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.Usuario', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Usuario (
+        Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Usuario PRIMARY KEY,
+        Nombre NVARCHAR(100) NOT NULL,
+        Apellido NVARCHAR(100) NOT NULL,
+        DNI NVARCHAR(8) NOT NULL CONSTRAINT UQ_Usuario_DNI UNIQUE,
+        Correo NVARCHAR(150) NOT NULL CONSTRAINT UQ_Usuario_Correo UNIQUE,
+        Direccion NVARCHAR(500) NULL,
+        Usuario NVARCHAR(32) NOT NULL CONSTRAINT UQ_Usuario_Usuario UNIQUE,
+        PasswordHash NVARCHAR(100) NOT NULL,
+        CONSTRAINT CK_Usuario_DNI CHECK (LEN(DNI) = 8 AND DNI NOT LIKE '%[^0-9]%')
+    );
+END;
+-- Compatibilidad con bases persistentes creadas antes del campo Apellido.
+IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'Apellido') IS NULL
+    ALTER TABLE dbo.Usuario ADD Apellido NVARCHAR(100) NULL;
+GO
+
+IF OBJECT_ID(N'dbo.UsuarioRol', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.UsuarioRol (
+        UsuarioId BIGINT NOT NULL,
+        RolId BIGINT NOT NULL,
+        CONSTRAINT PK_UsuarioRol PRIMARY KEY (UsuarioId, RolId),
+        CONSTRAINT FK_UsuarioRol_Usuario FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuario(Id),
+        CONSTRAINT FK_UsuarioRol_Rol FOREIGN KEY (RolId) REFERENCES dbo.Rol(Id)
+    );
+END;
 GO
