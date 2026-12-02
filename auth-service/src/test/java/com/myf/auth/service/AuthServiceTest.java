@@ -1,6 +1,8 @@
 package com.myf.auth.service;
 
 import com.myf.auth.dto.AuthResponse;
+import com.myf.auth.dto.ActualizarPerfilRequest;
+import com.myf.auth.dto.CambiarContrasenaRequest;
 import com.myf.auth.dto.RegisterRequest;
 import com.myf.auth.entity.Rol;
 import com.myf.auth.entity.Usuario;
@@ -35,7 +37,7 @@ class AuthServiceTest {
 
     @Test
     void registerCreatesClientWithEncodedPasswordAndRole() {
-        RegisterRequest request = new RegisterRequest("Ana", "Perez", "12345678", "ANA@example.com", null, "ana123", "clave-segura");
+        RegisterRequest request = new RegisterRequest("Ana", "Perez", "12345678", "ANA@example.com", "987654321", null, "ana123", "clave-segura");
         when(repository.existsByUsuarioIgnoreCase("ana123")).thenReturn(false);
         when(repository.existsByCorreoIgnoreCase("ana@example.com")).thenReturn(false);
         when(repository.existsByDni("12345678")).thenReturn(false);
@@ -56,6 +58,7 @@ class AuthServiceTest {
         assertThat(response.id()).isEqualTo(42L);
         assertThat(response.usuario()).isEqualTo("ana123");
         assertThat(response.correo()).isEqualTo("ana@example.com");
+        assertThat(response.telefono()).isEqualTo("987654321");
         assertThat(response.nombre()).isEqualTo("Ana");
         assertThat(response.roles()).containsExactly("CLIENTE");
 
@@ -63,6 +66,7 @@ class AuthServiceTest {
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getPasswordHash()).isEqualTo("hash-seguro");
         assertThat(captor.getValue().getDni()).isEqualTo("12345678");
+        assertThat(captor.getValue().getTelefono()).isEqualTo("987654321");
         verify(passwordEncoder).encode(request.password());
         verify(jwtService).create(captor.getValue());
     }
@@ -75,6 +79,7 @@ class AuthServiceTest {
         client.setApellido("Pérez");
         client.setDni("12345678");
         client.setCorreo("ana@example.com");
+        client.setTelefono("987654321");
         Rol clientRole = new Rol();
         clientRole.setNombre("CLIENTE");
         client.getRoles().add(clientRole);
@@ -86,11 +91,94 @@ class AuthServiceTest {
         assertThat(response.apellido()).isEqualTo("Pérez");
         assertThat(response.dni()).isEqualTo("12345678");
         assertThat(response.correo()).isEqualTo("ana@example.com");
+        assertThat(response.telefono()).isEqualTo("987654321");
 
         client.getRoles().clear();
         Rol adminRole = new Rol();
         adminRole.setNombre("ADMIN");
         client.getRoles().add(adminRole);
         assertThat(service.clientePorDni("12345678")).isEmpty();
+    }
+
+    @Test
+    void updateClientProfileValidatesPasswordAndPersistsNormalizedData() {
+        Usuario client = clientAccount();
+        when(repository.findById(42L)).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("clave-actual", "hash-actual")).thenReturn(true);
+        when(repository.save(client)).thenReturn(client);
+        when(jwtService.create(client)).thenReturn("jwt-renovado");
+
+        AuthResponse response = service.actualizarPerfil(42L, new ActualizarPerfilRequest(
+                " Ana ", " Perez ", "12345678", " ANA@example.com ", "987654321",
+                " Avenida Lima 123 ", "ana_nueva", "clave-actual"));
+
+        assertThat(client.getNombre()).isEqualTo("Ana");
+        assertThat(client.getApellido()).isEqualTo("Perez");
+        assertThat(client.getCorreo()).isEqualTo("ana@example.com");
+        assertThat(client.getDireccion()).isEqualTo("Avenida Lima 123");
+        assertThat(client.getUsuario()).isEqualTo("ana_nueva");
+        assertThat(response.token()).isEqualTo("jwt-renovado");
+        verify(repository).save(client);
+    }
+
+    @Test
+    void updateClientProfileRejectsIncorrectPasswordWithoutSaving() {
+        Usuario client = clientAccount();
+        when(repository.findById(42L)).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("incorrecta", "hash-actual")).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.actualizarPerfil(42L,
+                        new ActualizarPerfilRequest("Ana", "Perez", "12345678", "ana@example.com",
+                                "987654321", null, "ana123", "incorrecta")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("La contraseña actual no es correcta");
+
+        verify(repository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void changePasswordRequiresCorrectCurrentAndMatchingNewPassword() {
+        Usuario client = clientAccount();
+        when(repository.findById(42L)).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("clave-actual", "hash-actual")).thenReturn(true);
+        when(passwordEncoder.matches("clave-nueva", "hash-actual")).thenReturn(false);
+        when(passwordEncoder.encode("clave-nueva")).thenReturn("hash-nuevo");
+        when(repository.save(client)).thenReturn(client);
+
+        service.cambiarContrasena(42L,
+                new CambiarContrasenaRequest("clave-actual", "clave-nueva", "clave-nueva"));
+
+        assertThat(client.getPasswordHash()).isEqualTo("hash-nuevo");
+        verify(passwordEncoder).encode("clave-nueva");
+        verify(repository).save(client);
+    }
+
+    @Test
+    void changePasswordRejectsMismatchAndWrongCurrentPassword() {
+        Usuario client = clientAccount();
+        when(repository.findById(42L)).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("clave-actual", "hash-actual")).thenReturn(true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.cambiarContrasena(42L,
+                        new CambiarContrasenaRequest("clave-actual", "clave-nueva", "otra-clave")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("La nueva contraseña y su confirmación no coinciden");
+        verify(repository, never()).save(any(Usuario.class));
+    }
+
+    private Usuario clientAccount() {
+        Usuario client = new Usuario();
+        client.setId(42L);
+        client.setNombre("Ana");
+        client.setApellido("Perez");
+        client.setDni("12345678");
+        client.setCorreo("ana@example.com");
+        client.setTelefono("987654321");
+        client.setUsuario("ana123");
+        client.setPasswordHash("hash-actual");
+        Rol clientRole = new Rol();
+        clientRole.setNombre("CLIENTE");
+        client.getRoles().add(clientRole);
+        return client;
     }
 }

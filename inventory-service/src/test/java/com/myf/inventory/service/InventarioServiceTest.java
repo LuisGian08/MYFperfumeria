@@ -1,8 +1,11 @@
-﻿package com.myf.inventory.service;
+package com.myf.inventory.service;
 
 import com.myf.inventory.config.RabbitConfig;
+import com.myf.inventory.dto.AjusteGeneralRequest;
 import com.myf.inventory.dto.AbrirBotellaRequest;
 import com.myf.inventory.dto.MovimientoDecantRequest;
+import com.myf.inventory.dto.StockDecantRequest;
+import com.myf.inventory.dto.VentaDecantRequest;
 import com.myf.inventory.entity.Inventario;
 import com.myf.inventory.entity.MovimientoInventario;
 import com.myf.inventory.repository.InventarioRepository;
@@ -104,6 +107,126 @@ class InventarioServiceTest {
         assertThat(captor.getValue().getTipoMovimiento()).isEqualTo("SALIDAVENTA");
         assertThat(captor.getValue().getUnidad()).isEqualTo("ML");
         assertThat(captor.getValue().getCantidad()).isEqualTo(10);
+    }
+
+    @Test
+    void ventaDecantAbreUnaBotellaYUsaSoloElVolumenNecesario() throws Exception {
+        when(jsonMapper.writeValueAsString(any())).thenReturn("{}");
+        when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Inventario inventario = inventario(3, 4);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+
+        Inventario resultado = service.salidaDecantVenta(7L,
+                new VentaDecantRequest(10, 100, "Venta V-101", 3L, 101L, 12L, null, 1, "DECANT_10ML"));
+
+        assertThat(resultado.getStockActual()).isEqualTo(2);
+        assertThat(resultado.getVolumenDecantMl()).isEqualTo(94);
+        ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
+        verify(movimientoRepository, times(3)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getTipoMovimiento)
+                .containsExactly("APERTURABOTELLA", "AJUSTEPOSITIVO", "SALIDAVENTA");
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad)
+                .containsExactly(1, 100, 10);
+        verify(rabbitTemplate).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("inventory.bottle-opened"), eq("{}"));
+    }
+
+    @Test
+    void ventaDecantAbreVariasBotellasSoloSiSeNecesitan() throws Exception {
+        when(jsonMapper.writeValueAsString(any())).thenReturn("{}");
+        when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Inventario inventario = inventario(5, 0);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+
+        Inventario resultado = service.salidaDecantVenta(7L,
+                new VentaDecantRequest(220, 100, "Venta V-102", 3L, 102L, 12L, null, 22, "DECANT_10ML"));
+
+        assertThat(resultado.getStockActual()).isEqualTo(2);
+        assertThat(resultado.getVolumenDecantMl()).isEqualTo(80);
+        ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
+        verify(movimientoRepository, times(3)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad)
+                .containsExactly(3, 300, 220);
+    }
+
+    @Test
+    void ventaDecantConsumeStockPreparadoAntesDeUsarMililitrosLibres() {
+        Inventario inventario = inventario(0, 10);
+        inventario.setStockDecant10(1);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+        when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Inventario resultado = service.salidaDecantVenta(7L,
+                new VentaDecantRequest(20, 100, "Venta V-104", 3L, 104L, 12L, null, 2, "DECANT_10ML"));
+
+        assertThat(resultado.getStockDecant10()).isZero();
+        assertThat(resultado.getVolumenDecantMl()).isZero();
+        assertThat(resultado.getStockActual()).isZero();
+        ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
+        verify(movimientoRepository, times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getUnidad).containsExactly("UND", "ML");
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad).containsExactly(1, 10);
+    }
+
+    @Test
+    void prepararDecantsRestaMililitrosLibresYRegistraAmbosMovimientos() {
+        Inventario inventario = inventario(0, 50);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+        when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Inventario resultado = service.ingresarStockDecant(7L,
+                new StockDecantRequest(3, "DECANT_5ML", 13L, "Preparación", 3L, null, null, null));
+
+        assertThat(resultado.getStockDecant5()).isEqualTo(3);
+        assertThat(resultado.getVolumenDecantMl()).isEqualTo(35);
+        ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
+        verify(movimientoRepository, times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getTipoMovimiento)
+                .containsExactly("AJUSTENEGATIVO", "AJUSTEPOSITIVO");
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad).containsExactly(15, 3);
+    }
+
+    @Test
+    void ajusteGeneralActualizaTodasLasExistenciasYRegistraElMotivo() {
+        when(jsonMapper.writeValueAsString(any(StockLowEvent.class))).thenReturn("{}");
+        when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Inventario inventario = inventario(2, 25);
+        inventario.setStockDecant10(2);
+        inventario.setStockDecant5(1);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+
+        Inventario resultado = service.ajustarGeneral(7L,
+                new AjusteGeneralRequest(3, 5, 0, 40, null, null, null, null,
+                        11L, 12L, 13L, 3L, "Conteo físico"));
+
+        assertThat(resultado.getStockActual()).isEqualTo(3);
+        assertThat(resultado.getStockDecant10()).isEqualTo(5);
+        assertThat(resultado.getStockDecant5()).isZero();
+        assertThat(resultado.getVolumenDecantMl()).isEqualTo(40);
+        ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
+        verify(movimientoRepository, times(4)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getMotivo)
+                .containsOnly("Conteo físico");
+        assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad)
+                .containsExactly(1, 3, 1, 15);
+    }
+
+    @Test
+    void ventaDecantSinVolumenNiBotellasSelladasNoModificaElInventario() {
+        Inventario inventario = inventario(0, 0);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+
+        assertThatThrownBy(() -> service.salidaDecantVenta(7L,
+                new VentaDecantRequest(10, 100, "Venta", 3L, 103L, 12L, null, 1, "DECANT_10ML")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no hay botellas selladas");
+
+        verify(inventarioRepository, never()).save(any(Inventario.class));
+        verifyNoInteractions(movimientoRepository, rabbitTemplate);
     }
 
     @Test

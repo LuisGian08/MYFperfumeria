@@ -12,6 +12,7 @@ public class RabbitConfig {
     public static final String EXCHANGE = "myf.events";
     public static final String LOW_QUEUE = "myf.stock.low";
     public static final String RECOVERY_QUEUE = "myf.stock.recovered";
+    public static final String BOTTLE_OPENED_QUEUE = "myf.inventory.bottle-opened";
 
     @Bean
     TopicExchange eventsExchange() {
@@ -29,6 +30,11 @@ public class RabbitConfig {
     }
 
     @Bean
+    Queue bottleOpenedQueue() {
+        return new Queue(BOTTLE_OPENED_QUEUE, true);
+    }
+
+    @Bean
     Binding lowBinding(Queue lowQueue, TopicExchange eventsExchange) {
         return BindingBuilder.bind(lowQueue).to(eventsExchange).with("stock.low");
     }
@@ -36,5 +42,10 @@ public class RabbitConfig {
     @Bean
     Binding recoveryBinding(Queue recoveryQueue, TopicExchange eventsExchange) {
         return BindingBuilder.bind(recoveryQueue).to(eventsExchange).with("stock.recovered");
+    }
+
+    @Bean
+    Binding bottleOpenedBinding(Queue bottleOpenedQueue, TopicExchange eventsExchange) {
+        return BindingBuilder.bind(bottleOpenedQueue).to(eventsExchange).with("inventory.bottle-opened");
     }
 }

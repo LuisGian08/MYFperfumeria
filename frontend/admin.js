@@ -30,6 +30,9 @@ let inventories = [];
 let brands = [];
 let categories = [];
 let orders = [];
+let inventorySort = { key: null, direction: 'desc' };
+let inventoryFocusProductId = null;
+let dashboardDailyRows = [];
 
 const $ = id => document.getElementById(id);
 
@@ -215,13 +218,26 @@ function switchTab(name) {
   $('pageTitle').textContent = title[name] || name;
 
   if (name === 'productos') loadProducts();
-  if (name === 'inventario') loadInventory();
+  if (name === 'inventario') return loadInventory();
   if (name === 'ventas') setupSale();
   if (name === 'pedidos') loadOrders();
   if (name === 'clientes') loadClients();
   if (name === 'alertas') loadAlerts();
   if (name === 'reportes') loadReports();
   if (name === 'dashboard') loadDashboard();
+}
+
+async function showInventoryProduct(productId) {
+  if (!products.length) await loadProducts();
+  const product = products.find(item => Number(item.id) === Number(productId));
+  $('inventorySearch').value = product?.nombre || '';
+  inventoryFocusProductId = Number(productId);
+  $('notificationsPanel').hidden = true;
+  $('notificationsButton').setAttribute('aria-expanded', 'false');
+  const loaded = await switchTab('inventario');
+  if (!loaded) return;
+  const row = document.querySelector(`[data-inventory-product="${Number(productId)}"]`);
+  row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 
@@ -231,6 +247,21 @@ document.querySelectorAll('[data-tab]').forEach(b => {
 
 document.querySelectorAll('[data-tab-jump]').forEach(b => {
   b.onclick = () => switchTab(b.dataset.tabJump);
+});
+
+const notificationsControl = document.querySelector('.notifications-control');
+$('notificationsButton').onclick = () => {
+  const panel = $('notificationsPanel');
+  panel.hidden = !panel.hidden;
+  $('notificationsButton').setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) loadAlerts();
+};
+$('reloadNotifications').onclick = loadAlerts;
+document.addEventListener('click', event => {
+  if (!notificationsControl.contains(event.target)) {
+    $('notificationsPanel').hidden = true;
+    $('notificationsButton').setAttribute('aria-expanded', 'false');
+  }
 });
 
 
@@ -263,7 +294,11 @@ function renderProducts() {
 
   if (!$('productRows')) return;
 
-  $('productRows').innerHTML = products.map(p => {
+  const query = normalizeSearchTerm($('productSearch').value);
+  const visibleProducts = products.filter(product =>
+    normalizeSearchTerm(product.nombre).includes(query)
+  );
+  $('productRows').innerHTML = visibleProducts.map(p => {
 
     const precios = (p.presentaciones || [])
         .map(x => Number(x.precio));
@@ -323,7 +358,7 @@ function renderProducts() {
 
         </tr>
         `;
-  }).join('');
+  }).join('') || '<tr><td colspan="6">No se encontraron productos con ese nombre.</td></tr>';
 
 
   document.querySelectorAll('[data-edit]').forEach(b => {
@@ -341,6 +376,15 @@ function renderProducts() {
     };
   });
 }
+
+function normalizeSearchTerm(value) {
+  return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase();
+}
+
+$('productSearch').addEventListener('input', renderProducts);
 
 
 $('newProduct').onclick = () => openProductForm();
@@ -778,7 +822,13 @@ async function loadInventory() {
 
     renderInventory();
 
+  } catch (e) {
 
+    toast(e.message);
+    return false;
+  }
+
+  try {
     const mov =
         await req(
             '/api/inventario/movimientos'
@@ -792,6 +842,8 @@ async function loadInventory() {
 
     toast(e.message);
   }
+
+  return true;
 }
 
 
@@ -807,6 +859,14 @@ function invFor(id) {
 
     stockMinimo: 2,
 
+    stockDecant10: 0,
+
+    stockDecant5: 0,
+
+    stockDecant10Minimo: 2,
+
+    stockDecant5Minimo: 4,
+
     volumenDecantMl: 0,
 
     volumenDecantMinimoMl: 20
@@ -816,12 +876,24 @@ function invFor(id) {
 
 function renderInventory() {
 
+  const query = normalizeSearchTerm($('inventorySearch').value);
+  const visibleProducts = products.filter(product =>
+    normalizeSearchTerm(product.nombre).includes(query)
+  );
+  if (inventorySort.key) {
+    visibleProducts.sort((first, second) => {
+      const firstValue = Number(invFor(first.id)[inventorySort.key] || 0);
+      const secondValue = Number(invFor(second.id)[inventorySort.key] || 0);
+      const difference = secondValue - firstValue;
+      return inventorySort.direction === 'desc' ? difference : -difference;
+    });
+  }
+
   $('inventoryGrid').innerHTML =
-      products.map(p => {
+      visibleProducts.map(p => {
 
         const x =
             invFor(p.id);
-
 
         const bottle =
             (p.presentaciones || [])
@@ -831,203 +903,233 @@ function renderInventory() {
                         'BOTELLA'
                 );
 
-
-        const hasBottle =
-            !!bottle;
-
-
-        const hasD =
-            (p.presentaciones || [])
-                .some(
-                    z =>
-                        z.tipo.startsWith('DECANT_')
-                );
-
-
-        const level =
-            hasBottle
-                ? (
-                    x.stockActual === 0
-                        ? 'out'
-                        : x.stockActual <=
-                        x.stockMinimo
-                            ? 'low'
-                            : 'ok'
-                )
-                : 'ok';
-
-
-        const bottleMl =
-            bottle
-                ? Number(
-                    bottle.volumenMl
-                )
-                : 0;
-
+        const presentations = p.presentaciones || [];
+        const hasBottle = Boolean(bottle);
+        const decant10 = presentations.find(z => z.tipo === 'DECANT_10ML');
+        const decant5 = presentations.find(z => z.tipo === 'DECANT_5ML');
+        const bottleStock = Number(x.stockActual || 0);
+        const decantMl = Number(x.volumenDecantMl || 0);
+        const bottleStatus = stockStatus(bottleStock, Number(x.stockMinimo ?? 2));
+        const decant10Stock = Number(x.stockDecant10 || 0);
+        const decant5Stock = Number(x.stockDecant5 || 0);
+        const decant10Status = stockStatus(decant10Stock, Number(x.stockDecant10Minimo ?? 2));
+        const decant5Status = stockStatus(decant5Stock, Number(x.stockDecant5Minimo ?? 4));
+        const mlStatus = stockStatus(decantMl, Number(x.volumenDecantMinimoMl ?? 20));
 
         return `
-
-            <div class="inv-card">
-
-                <h4>
-                    ${p.nombre}
-                </h4>
-
-                <small>
-                    ${p.marca || ''}
-                    · #${p.id}
-                </small>
-
-                <p class="status ${level}">
-
-                    ${
-            hasBottle
-                ? x.stockActual +
-                ' botellas'
-                : 'Sin venta por botella'
-        }
-
-                    ·
-
-                    ${
-            hasD
-                ? (x.volumenDecantMl || 0) +
-                ' ml decant'
-                : 'Sin decants'
-        }
-
-                </p>
-
-
-                <div class="inv-fields">
-
-                    <label>
-
-                        Botellas
-
-                        <input
-                            id="stock-${p.id}"
-                            type="number"
-                            inputmode="numeric"
-                            min="0"
-                            value="${
-            hasBottle
-                ? x.stockActual
-                : 0
-        }"
-                            ${
-            hasBottle
-                ? ''
-                : 'disabled'
-        }
-                        >
-
-                    </label>
-
-
-                    <label>Mínimo backend<span>2 UND</span></label>
-
-
-                    <label>
-
-                        ml decant
-
-                        <input
-                            id="ml-${p.id}"
-                            type="number"
-                            inputmode="numeric"
-                            min="0"
-                            value="${
-            hasD
-                ? (x.volumenDecantMl || 0)
-                : 0
-        }"
-                            ${
-            hasD
-                ? ''
-                : 'disabled'
-        }
-                        >
-
-                    </label>
-
-
-                    <label>Mínimo backend<span>20 ML</span></label>
-
-                    <label>
-                        Costo unitario UND
-                        <input id="cost-und-${p.id}" type="number" inputmode="decimal" min="0" step="0.01" value="0" ${hasBottle ? '' : 'disabled'}>
-                    </label>
-
-                    <label>
-                        Costo unitario ML
-                        <input id="cost-ml-${p.id}" type="number" inputmode="decimal" min="0" step="0.01" value="0" ${hasD ? '' : 'disabled'}>
-                    </label>
-
+          <tr class="${Number(p.id) === inventoryFocusProductId ? 'inventory-row-focused' : ''}" data-inventory-product="${p.id}">
+            <td>
+              <div class="mini-product">
+                <div class="thumb">
+                  ${p.imagenUrl
+                    ? `<img src="${escapeHtml(assetUrl(p.imagenUrl))}" alt="${escapeHtml(p.nombre)}">`
+                    : 'MYF'}
                 </div>
+                <div>
+                  <b>${escapeHtml(p.nombre)}</b><br>
+                  <small>${escapeHtml(p.marca || 'Sin marca')} · #${p.id}</small>
+                </div>
+              </div>
+            </td>
+            <td>${hasBottle
+              ? inventoryStockCell(bottleStock, 'und.', bottleStatus)
+              : '<span class="inventory-not-available">—</span>'}</td>
+            <td>${decant10
+              ? inventoryStockCell(decant10Stock, 'unid.', decant10Status)
+              : '<span class="inventory-not-available">—</span>'}</td>
+            <td>${decant5
+              ? inventoryStockCell(decant5Stock, 'unid.', decant5Status)
+              : '<span class="inventory-not-available">—</span>'}</td>
+            <td>${decant10 || decant5
+              ? inventoryStockCell(decantMl, 'ml', mlStatus)
+              : '<span class="inventory-not-available">—</span>'}</td>
+            <td>
+              <button class="row-action" type="button" data-update-inventory="${p.id}">
+                Actualizar stock
+              </button>
+            </td>
+          </tr>
+        `;
 
+      }).join('') || '<tr><td colspan="6">No se encontraron productos con ese nombre.</td></tr>';
 
-                ${
-            hasBottle && hasD
-                ? `
-                        <button
-                            class="open-bottle"
-                            data-open-bottle="${p.id}"
-                            data-bottle-ml="${bottleMl}"
-                        >
-                            Abrir 1 botella para decants
-                            (+${bottleMl} ml)
-                        </button>
-                        `
-                : ''
-        }
-
-
-                <button
-                    data-save-inv="${p.id}"
-                >
-                    Guardar inventario
-                </button>
-
-            </div>
-            `;
-
-      }).join('');
-
-
-  document
-      .querySelectorAll(
-          '[data-save-inv]'
-      )
-      .forEach(b => {
-
-        b.onclick = () =>
-            saveInventory(
-                Number(
-                    b.dataset.saveInv
-                )
-            );
-      });
-
-
-  document
-      .querySelectorAll(
-          '[data-open-bottle]'
-      )
-      .forEach(b => {
-
-        b.onclick = () =>
-            openBottleForDecants(
-                Number(
-                    b.dataset.openBottle
-                ),
-                Number(
-                    b.dataset.bottleMl
-                )
-            );
-      });
+  document.querySelectorAll('[data-update-inventory]').forEach(button => {
+    button.onclick = () => openInventoryModal(Number(button.dataset.updateInventory));
+  });
+  document.querySelectorAll('[data-inventory-sort]').forEach(button => {
+    const active = button.dataset.inventorySort === inventorySort.key;
+    button.closest('th').setAttribute(
+        'aria-sort',
+        active ? (inventorySort.direction === 'desc' ? 'descending' : 'ascending') : 'none'
+    );
+    button.querySelector('span').textContent = active
+        ? (inventorySort.direction === 'desc' ? '▼' : '▲')
+        : '↕';
+  });
 }
 
+$('inventorySearch').addEventListener('input', () => {
+  inventoryFocusProductId = null;
+  renderInventory();
+});
+
+document.querySelectorAll('[data-inventory-sort]').forEach(button => {
+  button.onclick = () => {
+    const key = button.dataset.inventorySort;
+    if (inventorySort.key === key) {
+      inventorySort.direction = inventorySort.direction === 'desc' ? 'asc' : 'desc';
+    } else {
+      inventorySort = { key, direction: 'desc' };
+    }
+    renderInventory();
+  };
+});
+
+function stockStatus(value, minimum) {
+  if (value <= 0) return 'out';
+  return value <= minimum ? 'low' : 'ok';
+}
+
+function inventoryStockCell(value, unit, status) {
+  const label = status === 'out'
+    ? 'Sin stock'
+    : status === 'low'
+      ? 'Stock mínimo'
+      : 'Stock suficiente';
+  return `<span class="inventory-stock-cell">
+    <strong>${value} ${unit}</strong>
+    <span class="stock-light ${status}" role="img" aria-label="${label}" title="${label}"></span>
+  </span>`;
+}
+
+function openInventoryModal(id) {
+  const product = products.find(item => Number(item.id) === Number(id));
+  if (!product) {
+    toast('No se encontró el producto seleccionado');
+    return;
+  }
+
+  const inventory = invFor(id);
+  const presentations = product.presentaciones || [];
+  const bottle = presentations.find(item => item.tipo === 'BOTELLA');
+  const decant10 = presentations.find(item => item.tipo === 'DECANT_10ML');
+  const decant5 = presentations.find(item => item.tipo === 'DECANT_5ML');
+  const hasBottle = Boolean(bottle);
+  const hasDecants = Boolean(decant10 || decant5);
+  const bottleMl = Number(bottle?.volumenMl || 0);
+
+  $('inventoryProductId').value = product.id;
+  $('inventoryProductInfo').innerHTML = `
+    ${product.imagenUrl
+      ? `<img src="${escapeHtml(assetUrl(product.imagenUrl))}" alt="">`
+      : '<span class="inventory-product-placeholder">MYF</span>'}
+    <div><strong>${escapeHtml(product.nombre)}</strong>
+      <span>${escapeHtml(product.marca || 'Sin marca')} · ${escapeHtml(product.codigo || `#${product.id}`)}</span>
+      <span>Botella: ${hasBottle ? `${bottleMl} ml` : 'No disponible'} · Decants: ${hasDecants ? '5 ml y 10 ml' : 'No disponibles'}</span>
+    </div>`;
+  $('inventoryBottleStock').value = Number(inventory.stockActual || 0);
+  $('inventoryBottleStock').disabled = !hasBottle;
+  $('inventoryFreeMl').value = Number(inventory.volumenDecantMl || 0);
+  $('inventoryBottleCost').disabled = !hasBottle;
+  $('inventoryBottleCost').value = '0';
+  $('inventoryDecant10Stock').textContent = Number(inventory.stockDecant10 || 0);
+  $('inventoryDecant5Stock').textContent = Number(inventory.stockDecant5 || 0);
+  $('inventoryAssign10').value = '';
+  $('inventoryAssign10').disabled = !decant10;
+  $('inventoryDecant10Cost').disabled = !decant10;
+  $('inventoryDecant10Cost').value = '0';
+  $('inventoryAssign5').value = '';
+  $('inventoryAssign5').disabled = !decant5;
+  $('inventoryDecant5Cost').disabled = !decant5;
+  $('inventoryDecant5Cost').value = '0';
+  $('inventoryStandardPanel').hidden = false;
+  $('inventoryGeneralPanel').hidden = true;
+  $('generalBottleStock').value = Number(inventory.stockActual || 0);
+  $('generalBottleStock').disabled = !hasBottle;
+  $('generalDecant10Stock').value = Number(inventory.stockDecant10 || 0);
+  $('generalDecant10Stock').disabled = !decant10;
+  $('generalDecant5Stock').value = Number(inventory.stockDecant5 || 0);
+  $('generalDecant5Stock').disabled = !decant5;
+  $('generalFreeMl').value = Number(inventory.volumenDecantMl || 0);
+  $('generalFreeMl').disabled = !hasDecants;
+  for (const id of [
+    'generalBottleCost',
+    'generalDecant10Cost',
+    'generalDecant5Cost',
+    'generalMlCost'
+  ]) $(id).value = '0';
+  $('generalAdjustmentReason').value = '';
+
+  const openBottleButton = $('inventoryOpenBottle');
+  openBottleButton.hidden = !hasBottle || !hasDecants || Number(inventory.stockActual || 0) < 1;
+  openBottleButton.onclick = () => openBottleForDecants(id, bottleMl);
+  $('saveBottleStock').onclick = () => saveInventory(id);
+  $('enableGeneralInventory').onclick = () => setGeneralInventoryMode(true);
+  $('cancelGeneralInventory').onclick = () => setGeneralInventoryMode(false);
+  $('assignDecant10').onclick = () => assignDecantStock(id, 'DECANT_10ML');
+  $('assignDecant5').onclick = () => assignDecantStock(id, 'DECANT_5ML');
+  $('inventoryModal').classList.add('open');
+}
+
+function setGeneralInventoryMode(enabled) {
+  $('inventoryStandardPanel').hidden = enabled;
+  $('inventoryGeneralPanel').hidden = !enabled;
+}
+
+$('closeInventoryModal').onclick = () => $('inventoryModal').classList.remove('open');
+$('inventoryModal').addEventListener('click', event => {
+  if (event.target === $('inventoryModal')) {
+    $('inventoryModal').classList.remove('open');
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') $('inventoryModal').classList.remove('open');
+});
+
+async function assignDecantStock(id, type) {
+  const product = products.find(item => Number(item.id) === Number(id));
+  const is10Ml = type === 'DECANT_10ML';
+  const quantity = Number($(is10Ml ? 'inventoryAssign10' : 'inventoryAssign5').value);
+  const costInput = $(is10Ml ? 'inventoryDecant10Cost' : 'inventoryDecant5Cost').value;
+  const assignButton = $(is10Ml ? 'assignDecant10' : 'assignDecant5');
+  const presentation = (product?.presentaciones || []).find(item => item.tipo === type);
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    toast('Ingresa una cantidad entera mayor que cero');
+    return;
+  }
+  if (!presentation) {
+    toast('No se encontró la presentación seleccionada');
+    return;
+  }
+  assignButton.disabled = true;
+  try {
+    await req(`/api/inventario/${id}/decant/stock/entrada`, {
+      method: 'POST',
+      body: JSON.stringify({
+        cantidad: quantity,
+        tipoPresentacion: type,
+        presentacionId: presentation.id,
+        motivo: `Preparación de stock de decants ${is10Ml ? 10 : 5} ml`,
+        usuarioId: userId,
+        costoUnitarioDecant: costInput === '' ? null : Number(costInput)
+      })
+    });
+    $('inventoryModal').classList.remove('open');
+    if (!await loadInventory()) return;
+    openInventoryModal(id);
+    toast('Stock de decants ingresado; se descontaron los ml libres');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    assignButton.disabled = false;
+  }
+}
+
+$('inventoryGeneralForm').onsubmit = async event => {
+  event.preventDefault();
+  const id = Number($('inventoryProductId').value);
+  await saveGeneralInventory(id);
+};
 
 // ======================================================
 // ABRIR BOTELLA PARA DECANTS
@@ -1069,7 +1171,8 @@ async function openBottleForDecants(
     );
 
 
-    loadInventory();
+    $('inventoryModal').classList.remove('open');
+    await loadInventory();
 
 
   } catch (e) {
@@ -1084,80 +1187,81 @@ async function openBottleForDecants(
 // ======================================================
 
 async function saveInventory(id) {
-
-  const p =
-      products.find(
-          x =>
-              Number(x.id) ===
-              Number(id)
-      );
-
-
-  const hasBottle =
-      (p?.presentaciones || [])
-          .some(
-              x =>
-                  x.tipo ===
-                  'BOTELLA'
-          );
-
-
-  const hasD =
-      (p?.presentaciones || [])
-          .some(
-              x =>
-                  x.tipo.startsWith('DECANT_')
-          );
-
-
+  const product = products.find(item => Number(item.id) === Number(id));
+  if (!product) {
+    toast('No se encontró el producto seleccionado');
+    return;
+  }
+  const hasBottle = (product.presentaciones || []).some(item => item.tipo === 'BOTELLA');
+  if (!hasBottle) {
+    toast('Este producto no tiene una presentación de botella para actualizar');
+    return;
+  }
   try {
-
     await req(
         `/api/inventario/${id}/configurar`,
         {
           method: 'POST',
-
           body: JSON.stringify({
-
-            stockActual:
-                hasBottle
-                    ? Number(
-                        $(
-                            `stock-${id}`
-                        ).value
-                    )
-                    : 0,
-
-            volumenDecantMl:
-                hasD
-                    ? Number(
-                        $(
-                            `ml-${id}`
-                        ).value || 0
-                    )
-                    : 0,
-
-            costoUnitarioUnd: hasBottle ? Number($(`cost-und-${id}`).value || 0) : null,
-            costoUnitarioMl: hasD ? Number($(`cost-ml-${id}`).value || 0) : null,
+            stockActual: Number($('inventoryBottleStock').value),
+            volumenDecantMl: null,
+            costoUnitarioUnd: $('inventoryBottleCost').value !== ''
+              ? Number($('inventoryBottleCost').value)
+              : null,
+            motivo: 'Actualización de stock de botellas selladas',
             usuarioId: userId,
-
           })
         }
     );
-
-
-    toast(
-        'Inventario actualizado'
-    );
-
-
-    loadInventory();
-
-
+    $('inventoryModal').classList.remove('open');
+    if (!await loadInventory()) return;
+    toast('Inventario actualizado; movimientos registrados');
   } catch (e) {
-
     toast(e.message);
   }
+}
+
+async function saveGeneralInventory(id) {
+  const product = products.find(item => Number(item.id) === Number(id));
+  if (!product) {
+    toast('No se encontró el producto seleccionado');
+    return;
+  }
+  const presentations = product.presentaciones || [];
+  const reason = $('generalAdjustmentReason').value.trim();
+  if (!reason) {
+    toast('El motivo del ajuste general es obligatorio');
+    return;
+  }
+  try {
+    await req(`/api/inventario/${id}/general/ajustar`, {
+      method: 'POST',
+      body: JSON.stringify({
+        stockActual: Number($('generalBottleStock').value),
+        stockDecant10: Number($('generalDecant10Stock').value),
+        stockDecant5: Number($('generalDecant5Stock').value),
+        volumenDecantMl: Number($('generalFreeMl').value),
+        costoUnitarioUnd: numberOrNull($('generalBottleCost').value),
+        costoUnitarioDecant10: numberOrNull($('generalDecant10Cost').value),
+        costoUnitarioDecant5: numberOrNull($('generalDecant5Cost').value),
+        costoUnitarioMl: numberOrNull($('generalMlCost').value),
+        presentacionBotellaId: presentations.find(item => item.tipo === 'BOTELLA')?.id ?? null,
+        presentacionDecant10Id: presentations.find(item => item.tipo === 'DECANT_10ML')?.id ?? null,
+        presentacionDecant5Id: presentations.find(item => item.tipo === 'DECANT_5ML')?.id ?? null,
+        usuarioId: userId,
+        motivo: reason
+      })
+    });
+    $('inventoryModal').classList.remove('open');
+    if (!await loadInventory()) return;
+    toast('Ajuste general guardado; movimientos registrados');
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function numberOrNull(value) {
+  return value === '' ? null : Number(value);
 }
 
 
@@ -1789,20 +1893,24 @@ async function loadClients() {
 
                     <td>
                         <b>
-                            ${x.nombre} ${x.apellido || ''}
+                            ${escapeHtml(x.nombre)} ${escapeHtml(x.apellido || '')}
                         </b>
                     </td>
 
                     <td>
-                        ${x.dni || '—'}
+                        ${escapeHtml(x.dni || '—')}
                     </td>
 
                     <td>
-                        ${x.correo || '—'}
+                        ${escapeHtml(x.correo || '—')}
                     </td>
 
                     <td>
-                        ${x.direccion || '—'}
+                        ${escapeHtml(x.telefono || '—')}
+                    </td>
+
+                    <td>
+                        ${escapeHtml(x.direccion || '—')}
                     </td>
 
                 </tr>
@@ -1811,7 +1919,7 @@ async function loadClients() {
 
         ||
 
-        '<tr><td colspan="4">Aún no hay clientes registrados.</td></tr>';
+        '<tr><td colspan="5">Aún no hay clientes registrados.</td></tr>';
 
 
   } catch (e) {
@@ -1838,6 +1946,7 @@ async function loadAlerts() {
         a,
         $('alertsList')
     );
+    renderAlerts(a, $('notificationsList'));
 
 
   } catch (e) {
@@ -1848,74 +1957,60 @@ async function loadAlerts() {
 
 
 function renderAlerts(a, el) {
+  const alertRows = a || [];
+  if (el.id === 'notificationsList') {
+    const count = alertRows.length;
+    $('notificationCount').textContent = count > 99 ? '99+' : count;
+    $('notificationCount').hidden = count === 0;
+    $('notificationsButton').setAttribute('aria-label', `Notificaciones: ${count} pendientes`);
+  }
 
   el.innerHTML =
-      (a || [])
-          .map(x => `
+      alertRows
+          .map(x => {
+            const product = products.find(item => Number(item.id) === Number(x.productoId));
+            const title = x.tipo === 'APERTURABOTELLA'
+                ? 'Botella abierta'
+                : x.tipo === 'STOCKDEBOTELLABAJO'
+                    ? 'Stock de botellas bajo'
+                    : 'Volumen bajo de decant';
+            const productLabel = product?.nombre
+                ? `${escapeHtml(product.nombre)} · #${escapeHtml(x.productoId)}`
+                : `Producto #${escapeHtml(x.productoId)}`;
 
-                <div class="alert-item ${Number(x.stockActual) === 0 ? 'danger' : ''}">
-
-                    <div>
-
-                        <b>
-                            ${
-              x.tipo === 'STOCKDEBOTELLABAJO'
-                  ? 'Stock de botellas bajo'
-                  : 'Volumen bajo de decant'
-          }
-                        </b>
-
-                        <br>
-
-                        <small>
-                            Producto #${x.productoId}
-                            ·
-                            ${x.stockActual}/${x.stockMinimo}
-                            ${
-              x.unidad === 'ML'
-                  ? 'ml'
-                  : 'u.'
-          }
-                        </small>
-
-                        <div>
-                            ${x.mensaje}
-                        </div>
-
-                    </div>
-
-
-                    <button
-                        class="row-action"
-                        data-alert="${x.id}"
-                    >
-                        Atender
-                    </button>
-
+            return `
+              <div class="alert-item ${Number(x.stockActual) === 0 ? 'danger' : ''}">
+                <div>
+                  <b>${title}</b><br>
+                  <small>${productLabel} · ${escapeHtml(x.stockActual)}/${escapeHtml(x.stockMinimo)} ${x.unidad === 'ML' ? 'ml' : 'u.'}</small>
+                  <div>${escapeHtml(x.mensaje)}</div>
                 </div>
-
-            `).join('')
+                <div class="alert-actions">
+                  <button class="row-action" type="button" data-alert-inventory="${Number(x.productoId)}">Ver inventario</button>
+                  ${x.tipo === 'APERTURABOTELLA'
+                    ? `<button class="row-action" type="button" data-alert-dismiss="${Number(x.id)}">Cerrar aviso</button>`
+                    : ''}
+                </div>
+              </div>
+            `;
+          }).join('')
 
       ||
 
       '<p>Sin alertas pendientes.</p>';
 
-
-  el.querySelectorAll(
-      '[data-alert]'
-  ).forEach(b => {
-
-    b.onclick = async () => {
-
-      await req(
-          `/api/alertas/${b.dataset.alert}/atender`,
-          {
-            method: 'PUT'
-          }
-      );
-
-      loadAlerts();
-      loadDashboard();
+  el.querySelectorAll('[data-alert-inventory]').forEach(button => {
+    button.onclick = () => showInventoryProduct(Number(button.dataset.alertInventory));
+  });
+  el.querySelectorAll('[data-alert-dismiss]').forEach(button => {
+    button.onclick = async () => {
+      try {
+        await req(`/api/alertas/${button.dataset.alertDismiss}/atender`, { method: 'PUT' });
+        await loadAlerts();
+        await loadDashboard();
+      } catch (e) {
+        toast(e.message);
+      }
     };
   });
 }
@@ -2117,48 +2212,29 @@ function statsHtml(d) {
 // ======================================================
 
 async function loadDashboard() {
-
   const endpoints = [
     '/api/reportes/dashboard', '/api/inventario', '/api/alertas',
-    '/api/admin/productos', '/api/clientes', '/api/inventario/movimientos',
-    '/api/ventas', '/api/reportes/productos'
+    '/api/admin/productos', '/api/ventas', '/api/reportes/ventas'
   ];
   const results = await Promise.allSettled(endpoints.map(path => req(path)));
   const data = results.map(result => result.status === 'fulfilled' ? result.value : null);
-  const [dash, inv, alerts, catalog, clients, movements, sales, topProducts] = data;
+  const [dash, inv, alerts, catalog, sales, daily] = data;
   const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
   const list = value => Array.isArray(value) ? value : [];
   const inventory = list(inv);
   const alertRows = list(alerts);
   const productRows = list(catalog);
-  const clientRows = list(clients);
-  const movementRows = list(movements);
   const saleRows = list(sales);
-  const topRows = list(topProducts);
-  const inventoryTotal = inventory.reduce((sum, row) => ({
-    bottles: sum.bottles + Number(row.stockActual || 0),
-    ml: sum.ml + Number(row.volumenDecantMl || 0)
-  }), { bottles: 0, ml: 0 });
-  const activeProducts = productRows.filter(p => p.estado === 'ACTIVO').length;
-  const presentations = productRows.reduce((sum, p) => sum + list(p.presentaciones).length, 0);
   const pendingAlerts = alertRows.filter(a => !['ATENDIDA', 'RESUELTA', 'CERRADA'].includes(String(a.estado || '').toUpperCase())).length;
   const pendingOrders = saleRows.filter(v => ['PENDIENTE', 'CONFIRMADO', 'PREPARANDO', 'LISTO'].includes(String(v.estado || '').toUpperCase())).length;
   const metric = (available, value) => available ? value : '—';
 
-  $('dashboardStats').innerHTML = dash ? `
-    <div class="stat"><small>Ventas hoy</small><strong>${Number(dash.ventasHoy || 0)}</strong></div>
-    <div class="stat"><small>Ingresos hoy</small><strong>${money(dash.ingresosHoy)}</strong></div>
-    <div class="stat"><small>Unidades vendidas hoy</small><strong>${Number(dash.unidadesHoy || 0)}</strong></div>
-    <div class="stat"><small>Botellas vendidas hoy</small><strong>${Number(dash.botellasHoy || 0)}</strong></div>
-    <div class="stat"><small>Decants vendidos hoy</small><strong>${Number(dash.decantsHoy || 0)}</strong></div>
-    <div class="stat"><small>Productos activos</small><strong>${metric(!!catalog, activeProducts)}</strong></div>
-    <div class="stat"><small>Clientes registrados</small><strong>${metric(!!clients, clientRows.length)}</strong></div>
-    <div class="stat"><small>Presentaciones registradas</small><strong>${metric(!!catalog, presentations)}</strong></div>
-    <div class="stat"><small>Botellas disponibles</small><strong>${metric(!!inv, inventoryTotal.bottles)}</strong></div>
-    <div class="stat"><small>Volumen para decants</small><strong>${metric(!!inv, `${inventoryTotal.ml} ml`)}</strong></div>
-    <div class="stat"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></div>
+  $('dashboardStats').innerHTML = `
+    <div class="stat"><small>Ventas hoy</small><strong>${metric(!!dash, Number(dash?.ventasHoy || 0))}</strong></div>
+    <div class="stat"><small>Ingresos hoy</small><strong>${metric(!!dash, dash ? money(dash.ingresosHoy) : '—')}</strong></div>
     <div class="stat"><small>Pedidos pendientes</small><strong>${metric(!!sales, pendingOrders)}</strong></div>
-  ` : unavailable;
+    <div class="stat"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></div>
+  `;
 
   if (inv) inventories = inventory;
   if (catalog) products = productRows;
@@ -2175,28 +2251,93 @@ async function loadDashboard() {
       <b>${Number(i.stockActual || 0) <= Number(i.stockMinimo ?? 2) ? 'Botellas bajas' : 'Volumen bajo'}</b></div>
   `).join('') || '<p>Inventario sobre los mínimos establecidos.</p>');
 
-  if (alerts) renderAlerts(alertRows.slice(0, 5), $('dashboardAlerts'));
+  if (alerts) {
+    renderAlerts(alertRows, $('alertsList'));
+    renderAlerts(alertRows, $('notificationsList'));
+    renderAlerts(alertRows.slice(0, 5), $('dashboardAlerts'));
+  }
   else $('dashboardAlerts').innerHTML = unavailable;
 
-  $('dashboardTopProducts').innerHTML = results[7].status === 'fulfilled' ? (topRows.slice(0, 6).map(row => `
-    <div class="report-row"><span>${escapeHtml(row.nombreProducto)}<br><small>${escapeHtml(row.tipoPresentacion)} · ${Number(row.volumenMl || 0)} ml · ${Number(row.cantidadVendida || 0)} unidades</small></span><b>${money(row.totalVendido)}</b></div>
-  `).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
-
-  $('dashboardMovements').innerHTML = results[5].status === 'fulfilled' ? (movementRows.slice(0, 6).map(row => `
-    <div class="report-row"><span>${escapeHtml(row.tipoMovimiento)} · ${Number(row.cantidad || 0)} ${escapeHtml(row.unidad || '')}<br><small>${row.fechaMovimiento ? new Date(row.fechaMovimiento).toLocaleString() : ''} · Producto #${escapeHtml(row.productoId)} · Presentación #${escapeHtml(row.presentacionId || '—')} · Venta #${escapeHtml(row.referenciaVentaId || '—')} · ${escapeHtml(row.motivo || 'Sin motivo')}</small></span><b>${row.costoUnitario == null ? '—' : money(row.costoUnitario)}</b></div>
-  `).join('') || '<p>Aún no hay movimientos registrados.</p>') : unavailable;
-
-  $('dashboardRecentSales').innerHTML = results[6].status === 'fulfilled' ? (saleRows.slice(0, 8).map(sale => {
-    const customer = sale.clienteDni
-        ? `${[sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ')} · DNI ${sale.clienteDni}`
-        : `Usuario #${sale.usuarioId}`;
-    return `<div class="report-row"><span>${escapeHtml(sale.numeroVenta)} · ${escapeHtml(customer)}<br><small>${sale.fechaVenta ? new Date(sale.fechaVenta).toLocaleString() : ''} · ${escapeHtml(sale.estado)} · ${escapeHtml(sale.estadoPago)} · ${escapeHtml(sale.canal)} · ${escapeHtml(sale.metodoPago)}</small></span><b>${money(sale.total)}</b></div>`;
-  }).join('') || '<p>Aún no hay ventas registradas.</p>') : unavailable;
+  dashboardDailyRows = results[5].status === 'fulfilled' ? list(daily) : null;
+  $('dailySalesRange').onchange = renderDashboardCharts;
+  renderDashboardCharts();
+  $('reloadDashboard').onclick = loadDashboard;
 
   const failures = results.filter(result => result.status === 'rejected').length;
   if (failures) toast(`${failures} sección(es) del dashboard no pudieron cargar`);
 }
 
+function renderDashboardCharts() {
+  const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
+  if (dashboardDailyRows === null) {
+    $('dailySalesChart').innerHTML = unavailable;
+    $('dailyRevenueChart').innerHTML = unavailable;
+    return;
+  }
+
+  const days = Number($('dailySalesRange').value || 7);
+  const byDate = new Map(dashboardDailyRows.map(row => [String(row.fecha || '').slice(0, 10), row]));
+  const today = new Date();
+  const rows = [];
+  for (let offset = days - 1; offset >= 0; offset--) {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+    const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const report = byDate.get(dateKey) || {};
+    rows.push({
+      dateKey,
+      label: date.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }),
+      sales: Number(report.cantidadVentas || 0),
+      revenue: Number(report.totalVentas || 0)
+    });
+  }
+
+  $('dailySalesChart').innerHTML = dashboardChartSvg(rows, 'sales', '#bb8b43', 'Ventas diarias') +
+    (rows.some(row => row.sales > 0) ? '' : '<p class="chart-empty">Sin ventas registradas en este periodo.</p>');
+  $('dailyRevenueChart').innerHTML = dashboardChartSvg(rows, 'revenue', '#14233e', 'Ingresos diarios', true) +
+    (rows.some(row => row.revenue > 0) ? '' : '<p class="chart-empty">Sin ingresos registrados en este periodo.</p>');
+}
+
+function dashboardChartSvg(rows, key, color, title, isCurrency = false) {
+  const width = 680;
+  const height = 260;
+  const left = 58;
+  const right = 18;
+  const top = 20;
+  const bottom = 42;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const maxValue = Math.max(1, ...rows.map(row => row[key]));
+  const points = rows.map((row, index) => ({
+    ...row,
+    x: left + (plotWidth * index) / Math.max(1, rows.length - 1),
+    y: top + plotHeight * (1 - row[key] / maxValue)
+  }));
+  const line = points.map(point => `${point.x},${point.y}`).join(' ');
+  const area = `${left},${top + plotHeight} ${line} ${left + plotWidth},${top + plotHeight}`;
+  const grid = Array.from({ length: 5 }, (_, index) => {
+    const y = top + (plotHeight * index) / 4;
+    const value = maxValue * (1 - index / 4);
+    const label = isCurrency ? `S/ ${Math.round(value)}` : Math.round(value);
+    return `<g class="chart-grid"><line x1="${left}" y1="${y}" x2="${left + plotWidth}" y2="${y}"></line><text x="${left - 10}" y="${y + 4}" text-anchor="end">${label}</text></g>`;
+  }).join('');
+  const labelStep = Math.max(1, Math.ceil(points.length / 7));
+  const labels = points.map((point, index) =>
+    index % labelStep === 0 || index === points.length - 1
+      ? `<text class="chart-date" x="${point.x}" y="${height - 12}" text-anchor="middle">${point.label}</text>`
+      : ''
+  ).join('');
+  const dots = points.map(point =>
+    `<circle cx="${point.x}" cy="${point.y}" r="3.5"><title>${point.dateKey}: ${isCurrency ? money(point[key]) : `${point[key]} ventas`}</title></circle>`
+  ).join('');
+
+  return `<svg class="sales-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
+    ${grid}
+    <polygon class="chart-area" points="${area}" style="fill:${color}"></polygon>
+    <polyline class="chart-line" points="${line}" style="stroke:${color}"></polyline>
+    <g class="chart-dots" style="fill:${color}">${dots}</g>
+    ${labels}
+  </svg>`;
+}
 
 function invForFrom(arr, id) {
 

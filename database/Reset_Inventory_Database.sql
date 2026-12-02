@@ -15,10 +15,14 @@ BEGIN
   Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Inventario PRIMARY KEY,
   ProductoId BIGINT NOT NULL CONSTRAINT UQ_Inventario_Producto UNIQUE,
   StockActual INT NOT NULL CONSTRAINT DF_Inventario_Stock DEFAULT 0,
+  StockDecant10 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant10 DEFAULT 0,
+  StockDecant5 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant5 DEFAULT 0,
   VolumenDecantMl INT NOT NULL CONSTRAINT DF_Inventario_DecantMl DEFAULT 0,
   Version BIGINT NOT NULL CONSTRAINT DF_Inventario_Version DEFAULT 0,
   FechaActualizacion DATETIME2 NOT NULL CONSTRAINT DF_Inventario_Fecha DEFAULT SYSUTCDATETIME(),
   CONSTRAINT CK_Inventario_Stock CHECK(StockActual>=0),
+  CONSTRAINT CK_Inventario_StockDecant10 CHECK(StockDecant10>=0),
+  CONSTRAINT CK_Inventario_StockDecant5 CHECK(StockDecant5>=0),
   CONSTRAINT CK_Inventario_DecantMl CHECK(VolumenDecantMl>=0)
  );
 END;

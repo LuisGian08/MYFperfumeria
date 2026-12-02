@@ -24,6 +24,9 @@ public class Usuario {
     @Column(name = "Correo", nullable = false, unique = true, length = 150)
     private String correo;
 
+    @Column(name = "Telefono", length = 9)
+    private String telefono;
+
     @Column(name = "Direccion", length = 500)
     private String direccion;
 
@@ -49,6 +52,8 @@ public class Usuario {
     public void setDni(String dni) { this.dni = dni; }
     public String getCorreo() { return correo; }
     public void setCorreo(String correo) { this.correo = correo; }
+    public String getTelefono() { return telefono; }
+    public void setTelefono(String telefono) { this.telefono = telefono; }
     public String getDireccion() { return direccion; }
     public void setDireccion(String direccion) { this.direccion = direccion; }
     public String getUsuario() { return usuario; }

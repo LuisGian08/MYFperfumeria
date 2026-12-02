@@ -11,6 +11,7 @@ public record AuthResponse(
         String apellido,
         String dni,
         String correo,
+        String telefono,
         String direccion,
         List<String> roles
 ) {}

@@ -123,6 +123,28 @@ async function post(path, body) {
   return d;
 }
 
+async function put(path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (storeToken) headers.Authorization = `Bearer ${storeToken}`;
+
+  const response = await fetch(API_BASE + path, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(body)
+  });
+  const text = await response.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!response.ok) {
+    throw new Error(data?.error || text || `HTTP ${response.status}`);
+  }
+  return data;
+}
+
 
 // ======================================================
 // CATÁLOGO
@@ -970,7 +992,7 @@ $('closeCheckout').onclick = () => {
 
 
 // ======================================================
-// DELIVERY / RECOJO
+// DELIVERY
 // ======================================================
 
 function updateDeliveryFields() {
@@ -988,39 +1010,13 @@ function updateDeliveryFields() {
     return;
   }
 
-  const tipoEntrega =
-      deliverySelect.value;
-
-
-  if (tipoEntrega === 'DELIVERY') {
-
-    addressBox.style.display =
-        'block';
-
-    addressInput.required =
-        true;
-
-    if (!addressInput.value.trim() && storeUser?.direccion) {
-      addressInput.value = storeUser.direccion;
-    }
-
-  } else {
-
-    addressBox.style.display =
-        'none';
-
-    addressInput.required =
-        false;
+  deliverySelect.value = 'DELIVERY';
+  addressBox.style.display = 'block';
+  addressInput.required = true;
+  if (!addressInput.value.trim() && storeUser?.direccion) {
+    addressInput.value = storeUser.direccion;
   }
 }
-
-
-const deliverySelect = $('customerDelivery');
-if (deliverySelect) deliverySelect.onchange = () => {
-
-  updateDeliveryFields();
-  updatePaymentInfo();
-};
 
 
 // ======================================================
@@ -1418,15 +1414,13 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
         return;
     }
 
-    const deliverySelect = $('customerDelivery');
     const paymentSelect = $('customerPayment');
-    if (!deliverySelect || !paymentSelect) {
+    if (!paymentSelect) {
         toast('El formulario de compra está desactualizado. Recarga la página para continuar.');
         return;
     }
 
-    const tipoEntrega =
-        deliverySelect.value;
+    const tipoEntrega = 'DELIVERY';
 
     const metodoPago =
         paymentSelect.value;
@@ -1758,11 +1752,13 @@ function renderStoreAccount() {
     if ($('customerName')) $('customerName').value = fullName;
     if ($('customerEmail')) $('customerEmail').value = storeUser.correo || '';
     if ($('customerAddress')) $('customerAddress').value = storeUser.direccion || '';
-    $('profileName').textContent = fullName || '—';
-    $('profileUsername').textContent = storeUser.usuario || '—';
-    $('profileDni').textContent = storeUser.dni || '—';
-    $('profileEmail').textContent = storeUser.correo || '—';
-    $('profileAddress').textContent = storeUser.direccion || 'No registrada';
+    $('profileFirstName').value = storeUser.nombre || '';
+    $('profileLastName').value = storeUser.apellido || '';
+    $('profileUsername').value = storeUser.usuario || '';
+    $('profileDni').value = storeUser.dni || '';
+    $('profileEmail').value = storeUser.correo || '';
+    $('profilePhone').value = storeUser.telefono || '';
+    $('profileAddress').value = storeUser.direccion || '';
   }
 }
 
@@ -1795,6 +1791,13 @@ function selectAccountForm(register) {
 }
 
 function saveStoreSession(data) {
+  updateStoreSession(data);
+  renderStoreAccount();
+  closeAccount();
+  toast(`Bienvenido, ${storeUser.nombre}`);
+}
+
+function updateStoreSession(data) {
   if (!Array.isArray(data.roles) || !data.roles.includes('CLIENTE')) {
     throw new Error('Esta cuenta no tiene rol de cliente.');
   }
@@ -1806,24 +1809,101 @@ function saveStoreSession(data) {
     apellido: data.apellido,
     dni: data.dni,
     correo: data.correo,
+    telefono: data.telefono,
     direccion: data.direccion,
     roles: data.roles
   };
   localStorage.setItem('myf_store_token', storeToken);
   localStorage.setItem('myf_store_user', JSON.stringify(storeUser));
-  renderStoreAccount();
-  closeAccount();
-  toast(`Bienvenido, ${storeUser.nombre}`);
+}
+
+function fillCustomerProfile(profile) {
+  $('profileFirstName').value = profile?.nombre || '';
+  $('profileLastName').value = profile?.apellido || '';
+  $('profileDni').value = profile?.dni || '';
+  $('profileEmail').value = profile?.correo || '';
+  $('profilePhone').value = profile?.telefono || '';
+  $('profileAddress').value = profile?.direccion || '';
+  $('profileUsername').value = profile?.usuario || '';
+}
+
+function renderCustomerProfile(profile) {
+  $('profileViewName').textContent = profile?.nombre || 'No registrado';
+  $('profileViewLastName').textContent = profile?.apellido || 'No registrado';
+  $('profileViewDni').textContent = profile?.dni || 'No registrado';
+  $('profileViewEmail').textContent = profile?.correo || 'No registrado';
+  $('profileViewPhone').textContent = profile?.telefono || 'No registrado';
+  $('profileViewAddress').textContent = profile?.direccion || 'No registrada';
+  $('profileViewUsername').textContent = profile?.usuario || 'No registrado';
+}
+
+function showProfilePanel(panel) {
+  $('profileSummary').hidden = panel !== 'summary';
+  $('profileForm').hidden = panel !== 'edit';
+  $('profilePasswordForm').hidden = panel !== 'password';
+}
+
+async function loadCustomerProfile() {
+  $('profileLoadMsg').textContent = '';
+  try {
+    const profile = await get('/api/clientes/mi-perfil');
+    storeUser = { ...storeUser, ...profile, roles: profile.roles || storeUser.roles };
+    localStorage.setItem('myf_store_user', JSON.stringify(storeUser));
+    renderCustomerProfile(profile);
+    renderStoreAccount();
+  } catch (error) {
+    $('profileLoadMsg').textContent = error.message;
+  }
 }
 
 $('openAccount').onclick = openAccount;
 $('closeAccount').onclick = closeAccount;
-$('openProfileMenuItem').onclick = () => {
+function openCustomerProfile() {
+  if (!isStoreSignedIn()) {
+    openAccount();
+    return;
+  }
   $('accountMenu').hidden = true;
   $('openAccount').setAttribute('aria-expanded', 'false');
+  showProfilePanel('summary');
+  fillCustomerProfile(storeUser);
+  renderCustomerProfile(storeUser);
   renderStoreAccount();
+  $('profileFormMsg').textContent = '';
+  $('profileFormMsg').classList.remove('success');
+  $('profilePasswordMsg').textContent = '';
+  $('profilePasswordMsg').classList.remove('success');
+  $('profileLoadMsg').textContent = '';
+  $('profilePasswordForm').reset();
+  $('profileConfirmPassword').value = '';
   $('profileModal').classList.add('open');
   $('profileModal').setAttribute('aria-hidden', 'false');
+  loadCustomerProfile();
+}
+$('openProfileMenuItem').onclick = openCustomerProfile;
+$('editProfileButton').onclick = () => {
+  fillCustomerProfile(storeUser);
+  $('profileConfirmPassword').value = '';
+  $('profileFormMsg').textContent = '';
+  $('profileFormMsg').classList.remove('success');
+  showProfilePanel('edit');
+};
+$('changeProfilePasswordButton').onclick = () => {
+  $('profilePasswordForm').reset();
+  $('profilePasswordMsg').textContent = '';
+  $('profilePasswordMsg').classList.remove('success');
+  showProfilePanel('password');
+};
+$('cancelProfileEdit').onclick = () => {
+  fillCustomerProfile(storeUser);
+  $('profileConfirmPassword').value = '';
+  $('profileFormMsg').textContent = '';
+  showProfilePanel('summary');
+};
+$('cancelProfilePassword').onclick = () => {
+  $('profilePasswordForm').reset();
+  $('profilePasswordMsg').textContent = '';
+  showProfilePanel('summary');
 };
 $('openPurchasesMenuItem').onclick = () => {
   $('accountMenu').hidden = true;
@@ -1853,6 +1933,59 @@ document.addEventListener('click', event => {
 $('showClientLogin').onclick = () => selectAccountForm(false);
 $('showClientRegister').onclick = () => selectAccountForm(true);
 
+$('profileForm').onsubmit = async event => {
+  event.preventDefault();
+  $('profileFormMsg').textContent = '';
+  $('profileFormMsg').classList.remove('success');
+  try {
+    const data = await put('/api/clientes/mi-perfil', {
+      nombre: $('profileFirstName').value.trim(),
+      apellido: $('profileLastName').value.trim(),
+      dni: $('profileDni').value.trim(),
+      correo: $('profileEmail').value.trim(),
+      telefono: $('profilePhone').value.trim(),
+      direccion: $('profileAddress').value.trim() || null,
+      usuario: $('profileUsername').value.trim(),
+      passwordConfirmacion: $('profileConfirmPassword').value
+    });
+    updateStoreSession(data);
+    renderCustomerProfile(storeUser);
+    renderStoreAccount();
+    $('profileConfirmPassword').value = '';
+    $('profileFormMsg').textContent = 'Tus datos se actualizaron correctamente.';
+    $('profileFormMsg').classList.add('success');
+    showProfilePanel('summary');
+    toast('Perfil actualizado');
+  } catch (error) {
+    $('profileFormMsg').textContent = error.message;
+  }
+};
+
+$('profilePasswordForm').onsubmit = async event => {
+  event.preventDefault();
+  $('profilePasswordMsg').textContent = '';
+  $('profilePasswordMsg').classList.remove('success');
+  const password = $('profileNewPassword').value;
+  if (password !== $('profileConfirmNewPassword').value) {
+    $('profilePasswordMsg').textContent = 'La nueva contraseña y su confirmación no coinciden.';
+    return;
+  }
+  try {
+    const result = await put('/api/clientes/mi-perfil/contrasena', {
+      passwordActual: $('profileCurrentPassword').value,
+      passwordNueva: password,
+      confirmarPassword: $('profileConfirmNewPassword').value
+    });
+    $('profilePasswordForm').reset();
+    $('profilePasswordMsg').textContent = result.mensaje || 'Contraseña actualizada correctamente.';
+    $('profilePasswordMsg').classList.add('success');
+    showProfilePanel('summary');
+    toast('Contraseña actualizada');
+  } catch (error) {
+    $('profilePasswordMsg').textContent = error.message;
+  }
+};
+
 $('clientLoginForm').onsubmit = async event => {
   event.preventDefault();
   $('clientLoginMsg').textContent = '';
@@ -1877,6 +2010,7 @@ $('clientRegisterForm').onsubmit = async event => {
       apellido: $('clientLastName').value.trim(),
       dni: $('clientDni').value.trim(),
       correo: $('clientEmail').value.trim(),
+      telefono: $('clientPhone').value.trim(),
       direccion: $('clientAddress').value.trim() || null,
       usuario: $('clientNewUsername').value.trim(),
       password: $('clientNewPassword').value
@@ -1904,6 +2038,14 @@ function closeStoreModal(id) {
   const modal = $(id);
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
+  if (id === 'profileModal') {
+    showProfilePanel('summary');
+    $('profileForm').reset();
+    $('profilePasswordForm').reset();
+    $('profileConfirmPassword').value = '';
+    $('profileFormMsg').textContent = '';
+    $('profilePasswordMsg').textContent = '';
+  }
 }
 
 function formatPurchaseDate(value) {
@@ -1948,7 +2090,7 @@ function renderCustomerOrder(sale) {
       <div class="customer-order-info">
         <div><b>Estado del pago</b>${esc(sale.estadoPago || 'PENDIENTE')}</div>
         <div><b>Método de pago</b>${esc(sale.metodoPago || '—')}</div>
-        <div><b>Entrega</b>${esc(sale.tipoEntrega || 'RECOJO')}</div>
+        <div><b>Entrega</b>${esc(sale.tipoEntrega || 'DELIVERY')}</div>
         <div><b>Total</b>${money(sale.total)}</div>
       </div>
       <ul class="customer-order-items">${items || '<li>Detalle no disponible</li>'}</ul>
@@ -1998,7 +2140,7 @@ body{margin:0;padding:32px;background:#f4f0e9;color:#30251f;font:14px Arial,sans
   <p><b>Cliente:</b> ${esc(`${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim())}</p>
   <p><b>Método de pago:</b> ${esc(sale.metodoPago || '—')}</p>
   <p><b>Estado del pedido:</b> ${esc(sale.estado || 'PENDIENTE')}</p>
-  <p><b>Entrega:</b> ${esc(sale.tipoEntrega || 'RECOJO')}</p>${address}
+  <p><b>Entrega:</b> ${esc(sale.tipoEntrega || 'DELIVERY')}</p>${address}
   <table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
   <p><b>Subtotal:</b> ${money(sale.subtotal)}</p>
   <p><b>Descuento:</b> ${money(sale.descuento)}</p>

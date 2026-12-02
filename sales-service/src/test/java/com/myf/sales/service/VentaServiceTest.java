@@ -95,10 +95,58 @@ class VentaServiceTest {
     }
 
     @Test
+    void checkoutDeDecantsAbreBotellaSelladaCuandoFaltaVolumen() {
+        stubRepositoriesForSuccessfulCreate();
+        expectAvailableBottleAndInventory(1, 5);
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/decant/venta"))
+                .andExpect(method(POST))
+                .andExpect(content().json("{\"mililitros\":20,\"cantidadDecants\":2,\"tipoPresentacion\":\"DECANT_10ML\",\"botellaMl\":100}", false))
+                .andRespond(withSuccess());
+
+        VentaRequest request = new VentaRequest(BigDecimal.ZERO, "YAPE", "Pedido de prueba", "WEB", "RECOJO", "Avenida de prueba 123",
+                java.util.List.of(new VentaRequest.Item(1L, 12L, 2)), null);
+        Venta venta = service.crear(request, true, 7L);
+
+        assertThat(venta.getDetalles()).hasSize(1);
+        assertThat(venta.getTipoEntrega()).isEqualTo("DELIVERY");
+        restServer.verify();
+    }
+
+    @Test
+    void checkoutDeDecantsUsaStockPreparadoAntesDeMililitrosLibres() {
+        stubRepositoriesForSuccessfulCreate();
+        expectAvailableBottleAndInventory(0, 10, 1, 0);
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/decant/venta"))
+                .andExpect(method(POST))
+                .andExpect(content().json("{\"cantidadDecants\":2,\"tipoPresentacion\":\"DECANT_10ML\"}", false))
+                .andRespond(withSuccess());
+        VentaRequest request = new VentaRequest(BigDecimal.ZERO, "YAPE", "Pedido de prueba", "WEB", "DELIVERY", "Avenida de prueba 123",
+                java.util.List.of(new VentaRequest.Item(1L, 12L, 2)), null);
+
+        service.crear(request, true, 7L);
+
+        restServer.verify();
+    }
+
+    @Test
+    void checkoutDeDecantsRechazaSiElVolumenYLasBotellasSelladasNoAlcanzan() {
+        expectAvailableBottleAndInventory(0, 5);
+        VentaRequest request = new VentaRequest(BigDecimal.ZERO, "YAPE", "Pedido de prueba", "WEB", "DELIVERY", "Avenida de prueba 123",
+                java.util.List.of(new VentaRequest.Item(1L, 12L, 2)), null);
+
+        assertThatThrownBy(() -> service.crear(request, true, 7L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Volumen insuficiente");
+
+        verify(ventaRepository, never()).save(any(Venta.class));
+        restServer.verify();
+    }
+
+    @Test
     void ventaAdministrativaRechazaDescuentoMayorAlSubtotalSinGuardarVenta() {
         expectAvailableBottleAndInventory(5);
         VentaRequest request = new VentaRequest(new BigDecimal("200.00"), "YAPE",
-                "Prueba de descuento", "ADMIN", null,
+                "Prueba de descuento", "ADMIN", null, null,
                 java.util.List.of(new VentaRequest.Item(1L, 11L, 1)), sampleCustomer());
 
         assertThatThrownBy(() -> service.crear(request, false, 8L))
@@ -194,7 +242,7 @@ class VentaServiceTest {
 
         AtomicInteger reintegrosBotella = new AtomicInteger();
         AtomicInteger stockBotellaReintegrado = new AtomicInteger();
-        AtomicInteger volumenDecantReintegrado = new AtomicInteger();
+        AtomicInteger decantsReintegrados = new AtomicInteger();
         restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(request -> {
@@ -202,7 +250,7 @@ class VentaServiceTest {
                     stockBotellaReintegrado.incrementAndGet();
                     return withSuccess().createResponse(request);
                 });
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/ajuste/positivo"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/stock/ajuste/positivo"))
                 .andExpect(method(POST))
                 .andRespond(withServerError());
         restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/1/ajuste/negativo"))
@@ -218,10 +266,11 @@ class VentaServiceTest {
                     stockBotellaReintegrado.incrementAndGet();
                     return withSuccess().createResponse(request);
                 });
-        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/ajuste/positivo"))
+        restServer.expect(requestTo(INVENTORY_URL + "/api/inventario/2/decant/stock/ajuste/positivo"))
                 .andExpect(method(POST))
+                .andExpect(content().json("{\"cantidad\":1,\"tipoPresentacion\":\"DECANT_10ML\"}", false))
                 .andRespond(request -> {
-                    volumenDecantReintegrado.addAndGet(10);
+                    decantsReintegrados.incrementAndGet();
                     return withSuccess().createResponse(request);
                 });
 
@@ -232,7 +281,7 @@ class VentaServiceTest {
 
         assertThat(reintegrosBotella).hasValue(2);
         assertThat(stockBotellaReintegrado).hasValue(1);
-        assertThat(volumenDecantReintegrado).hasValue(10);
+        assertThat(decantsReintegrados).hasValue(1);
         assertThat(venta.getStockReintegrado()).isTrue();
         assertThat(venta.getEstado()).isEqualTo("CANCELADO");
         restServer.verify();
@@ -252,6 +301,14 @@ class VentaServiceTest {
     }
 
     private void expectAvailableBottleAndInventory(int stock) {
+        expectAvailableBottleAndInventory(stock, 0);
+    }
+
+    private void expectAvailableBottleAndInventory(int stock, int volumeMl) {
+        expectAvailableBottleAndInventory(stock, volumeMl, 0, 0);
+    }
+
+    private void expectAvailableBottleAndInventory(int stock, int volumeMl, int decants10, int decants5) {
         restServer.expect(requestTo(PRODUCT_URL + "/internal/api/productos/1"))
                 .andExpect(method(GET))
                 .andRespond(withSuccess("""
@@ -281,10 +338,12 @@ class VentaServiceTest {
                           "productoId": 1,
                           "stockActual": %d,
                           "stockMinimo": 1,
-                          "volumenDecantMl": 0,
+                          "stockDecant10": %d,
+                          "stockDecant5": %d,
+                          "volumenDecantMl": %d,
                           "volumenDecantMinimoMl": 10
                         }
-                        """.formatted(stock), org.springframework.http.MediaType.APPLICATION_JSON));
+                        """.formatted(stock, decants10, decants5, volumeMl), org.springframework.http.MediaType.APPLICATION_JSON));
     }
 
     private void stubRepositoriesForSuccessfulCreate() {
@@ -297,7 +356,7 @@ class VentaServiceTest {
 
     private VentaRequest checkoutRequest(BigDecimal descuento, int cantidad) {
         return new VentaRequest(descuento, "YAPE", "Pedido de prueba", "WEB", "DELIVERY",
-                java.util.List.of(new VentaRequest.Item(1L, 11L, cantidad)), null);
+                "Avenida de prueba 123", java.util.List.of(new VentaRequest.Item(1L, 11L, cantidad)), null);
     }
 
     private VentaRequest.Cliente sampleCustomer() {

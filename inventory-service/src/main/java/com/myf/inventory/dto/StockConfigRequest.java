@@ -10,5 +10,6 @@ public record StockConfigRequest(
         @Min(0) Integer volumenDecantMl,
         @DecimalMin("0.00") BigDecimal costoUnitarioUnd,
         @DecimalMin("0.00") BigDecimal costoUnitarioMl,
-        Long usuarioId
+        Long usuarioId,
+        String motivo
 ) {}

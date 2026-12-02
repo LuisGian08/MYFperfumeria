@@ -37,7 +37,6 @@
       <h1>El arte de<br><em>dejar huella.</em></h1>
       <p>Cada aroma cuenta una historia. Descubre nuestra colecci&oacute;n de fragancias, conoce sus notas olfativas y encuentra el perfume que va contigo.</p>
       <div class="hero-actions"><a class="btn primary" href="#catalogo">Explorar colecci&oacute;n <span aria-hidden="true">&#x2192;</span></a></div>
-      <div class="hero-points"><span>&#x2726; Fragancias para tu estilo</span><span>&#x25C7; Variedad de marcas</span></div>
     </div>
     <div class="hero-carousel" aria-label="Perfumes destacados">
       <button class="hero-arrow hero-prev" id="heroPrev" type="button" aria-label="Perfume anterior">&#x2039;</button>
@@ -101,6 +100,7 @@
           <label>Apellido<input id="clientLastName" required maxlength="100" autocomplete="family-name"></label>
           <label>DNI (8 d&iacute;gitos)<input id="clientDni" required data-digits-only inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off"></label>
           <label>Correo<input id="clientEmail" type="email" required maxlength="150" autocomplete="email"></label>
+          <label>Celular (9 d&iacute;gitos)<input id="clientPhone" required data-digits-only inputmode="numeric" pattern="[0-9]{9}" minlength="9" maxlength="9" autocomplete="tel"></label>
         </div>
         <label>Direcci&oacute;n (opcional)<input id="clientAddress" maxlength="500" autocomplete="street-address"></label>
         <label>Usuario<input id="clientNewUsername" required minlength="4" maxlength="32" pattern="[A-Za-z0-9._\-]{4,32}" autocomplete="username"></label>
@@ -116,13 +116,55 @@
   <div class="modal-card profile-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
     <button class="drawer-close" id="closeProfile" type="button" aria-label="Cerrar">&times;</button>
     <span class="eyebrow">Tu cuenta MYF</span><h2 id="profileTitle">Mi perfil</h2>
-    <dl class="profile-details">
-      <div><dt>Nombre</dt><dd id="profileName"></dd></div>
-      <div><dt>Usuario</dt><dd id="profileUsername"></dd></div>
-      <div><dt>DNI</dt><dd id="profileDni"></dd></div>
-      <div><dt>Correo</dt><dd id="profileEmail"></dd></div>
-      <div><dt>Direcci&oacute;n</dt><dd id="profileAddress"></dd></div>
-    </dl>
+    <section id="profileSummary">
+      <dl class="profile-details">
+        <div><dt>Nombre</dt><dd id="profileViewName"></dd></div>
+        <div><dt>Apellido</dt><dd id="profileViewLastName"></dd></div>
+        <div><dt>DNI</dt><dd id="profileViewDni"></dd></div>
+        <div><dt>Correo</dt><dd id="profileViewEmail"></dd></div>
+        <div><dt>Celular</dt><dd id="profileViewPhone"></dd></div>
+        <div><dt>Direcci&oacute;n</dt><dd id="profileViewAddress"></dd></div>
+        <div><dt>Usuario</dt><dd id="profileViewUsername"></dd></div>
+      </dl>
+      <p class="form-message" id="profileLoadMsg" role="status"></p>
+      <div class="profile-actions">
+        <button class="btn primary" id="editProfileButton" type="button">Editar mis datos</button>
+        <button class="btn secondary" id="changeProfilePasswordButton" type="button">Cambiar contrase&ntilde;a</button>
+      </div>
+    </section>
+    <form id="profileForm" hidden>
+      <section class="profile-section">
+        <h3>Datos personales</h3>
+        <div class="form-grid">
+          <label>Nombre<input id="profileFirstName" required maxlength="100" autocomplete="given-name"></label>
+          <label>Apellido<input id="profileLastName" required maxlength="100" autocomplete="family-name"></label>
+          <label>DNI (8 d&iacute;gitos)<input id="profileDni" required data-digits-only inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off"></label>
+          <label>Correo<input id="profileEmail" type="email" required maxlength="150" autocomplete="email"></label>
+          <label>Celular (9 d&iacute;gitos)<input id="profilePhone" required data-digits-only inputmode="numeric" pattern="[0-9]{9}" minlength="9" maxlength="9" autocomplete="tel"></label>
+          <label>Usuario<input id="profileUsername" required minlength="4" maxlength="32" pattern="[A-Za-z0-9._\-]{4,32}" autocomplete="username"></label>
+        </div>
+        <label>Direcci&oacute;n<input id="profileAddress" maxlength="500" autocomplete="street-address"></label>
+        <label>Confirma tu contrase&ntilde;a actual<input id="profileConfirmPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+        <div class="profile-actions">
+          <button class="btn primary" type="submit">Guardar datos</button>
+          <button class="btn secondary" id="cancelProfileEdit" type="button">Cancelar</button>
+        </div>
+        <p class="form-message" id="profileFormMsg" role="status"></p>
+      </section>
+    </form>
+    <form id="profilePasswordForm" hidden>
+      <section class="profile-section">
+        <h3>Cambiar contrase&ntilde;a</h3>
+        <label>Contrase&ntilde;a actual<input id="profileCurrentPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+        <label>Nueva contrase&ntilde;a (m&iacute;nimo 8 caracteres)<input id="profileNewPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <label>Confirmar nueva contrase&ntilde;a<input id="profileConfirmNewPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+        <div class="profile-actions">
+          <button class="btn primary" type="submit">Actualizar contrase&ntilde;a</button>
+          <button class="btn secondary" id="cancelProfilePassword" type="button">Cancelar</button>
+        </div>
+        <p class="form-message" id="profilePasswordMsg" role="status"></p>
+      </section>
+    </form>
   </div>
 </div>
 
@@ -156,29 +198,17 @@
       </div>
 
 
-      <!-- TIPO DE ENTREGA -->
-
-      <label>
-        Tipo de entrega
-
-        <select id="customerDelivery" required>
-          <option value="RECOJO">Recojo</option>
-          <option value="DELIVERY">Delivery</option>
-        </select>
-      </label>
-
-
-      <!-- DIRECCIÓN - SOLO PARA DELIVERY -->
-
-      <div id="deliveryAddressBox" style="display:none;">
+      <input id="customerDelivery" type="hidden" value="DELIVERY">
+      <div id="deliveryAddressBox">
 
         <label>
-          Dirección de entrega / referencia
+          Direcci&oacute;n de delivery / referencia
 
           <input
                   id="customerAddress"
                   maxlength="500"
                   placeholder="Ej. Av. Lima 123, referencia..."
+                  required
           >
 
         </label>

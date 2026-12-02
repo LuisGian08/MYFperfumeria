@@ -58,6 +58,33 @@ public class InventarioController {
         catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 
+    @PostMapping("/{productoId}/general/ajustar")
+    @Operation(summary = "Ajustar todas las existencias", description = "Actualiza botellas, decants preparados y mililitros libres; cada diferencia se registra con el motivo indicado.",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<?> ajustarGeneral(@PathVariable Long productoId, @Valid @RequestBody AjusteGeneralRequest r) {
+        try { return ResponseEntity.ok(service.ajustarGeneral(productoId, r)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/stock/entrada")
+    @Operation(summary = "Preparar stock exacto de decants", description = "Traslada mililitros libres a unidades listas de decant de 5 o 10 ml.")
+    public ResponseEntity<?> ingresarStockDecant(@PathVariable Long productoId, @Valid @RequestBody StockDecantRequest r) {
+        try { return ResponseEntity.ok(service.ingresarStockDecant(productoId, r)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/stock/ajuste/positivo")
+    public ResponseEntity<?> ajustarStockDecantPositivo(@PathVariable Long productoId, @Valid @RequestBody StockDecantRequest r) {
+        try { return ResponseEntity.ok(service.ajustarStockDecant(productoId, r, true)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/stock/ajuste/negativo")
+    public ResponseEntity<?> ajustarStockDecantNegativo(@PathVariable Long productoId, @Valid @RequestBody StockDecantRequest r) {
+        try { return ResponseEntity.ok(service.ajustarStockDecant(productoId, r, false)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
     @PostMapping("/{productoId}/entrada")
     @Operation(summary = "Registrar entrada de botellas", security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -91,6 +118,13 @@ public class InventarioController {
             security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<?> salidaDecant(@PathVariable Long productoId, @Valid @RequestBody MovimientoDecantRequest r) {
         try { return ResponseEntity.ok(service.salidaDecant(productoId, r)); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{productoId}/decant/venta")
+    @Operation(summary = "Registrar venta de decants", description = "Abre automáticamente las botellas selladas necesarias si el volumen disponible no alcanza.")
+    public ResponseEntity<?> salidaDecantVenta(@PathVariable Long productoId, @Valid @RequestBody VentaDecantRequest r) {
+        try { return ResponseEntity.ok(service.salidaDecantVenta(productoId, r)); }
         catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 

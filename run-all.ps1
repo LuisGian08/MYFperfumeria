@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $composeArgs = @(
-    "compose", "--project-name", $projectName,
+    "compose", "--parallel", "1", "--project-name", $projectName,
     "--file", $composeFile,
     "--env-file", $envFile
 )

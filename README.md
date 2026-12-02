@@ -96,8 +96,10 @@ Cada perfume tiene exactamente tres presentaciones:
 El inventario diferencia:
 
 - `stockActual`: botellas cerradas.
+- `stockDecant10` y `stockDecant5`: cantidades exactas de decants preparados.
 - `volumenDecantMl`: mililitros disponibles de una botella abierta para decants.
-Cuando una botella cerrada se destina a decants, el panel puede abrirla: el sistema resta 1 botella y suma los ml correspondientes al volumen disponible para decantar, dejando trazabilidad en movimientos.
+
+Al preparar unidades de 10 o 5 ml, el sistema descuenta el volumen correspondiente de `volumenDecantMl` y registra ambos movimientos. El administrador también puede abrir una botella manualmente desde Inventario. En una venta se consume primero el stock preparado; cualquier cantidad faltante se completa desde los ml libres y, si estos no alcanzan, se abren automáticamente las botellas cerradas necesarias. Cada apertura queda registrada y notifica al administrador.
 
 ## Requisitos
 
@@ -116,7 +118,7 @@ El inicio recomendado para desarrollo local es el stack Docker Compose completo.
 3. En PowerShell desde esta carpeta, ejecuta:
 
 ```powershell
-.\run-all.ps1
+   .\run-all.ps1
 ```
 
 Al finalizar, el script espera a que Gateway y el frontend respondan e imprime estos enlaces:
@@ -194,9 +196,10 @@ GET  /api/productos/{id}
 GET  /api/ventas/mis-pedidos
 ```
 
-El catálogo público incluye IDs de producto y presentación, omite costos/estados internos y no expone cantidades de inventario. `POST /api/ventas/checkout` requiere el JWT del rol `CLIENTE`; `UsuarioId` se toma del token. Los pedidos guardan esa referencia y los datos del cliente se consultan en Auth. `GET /api/ventas/mis-pedidos` requiere JWT de cliente y devuelve únicamente las compras asociadas al ID del token. En la tienda, el voucher descargable se muestra solo después de que administración marque el pago como `PAGADO`; se descarga como HTML imprimible, que puede guardarse como PDF desde el navegador.
+El catálogo público incluye IDs de producto y presentación, omite costos/estados internos y no expone cantidades de inventario. `POST /api/ventas/checkout` requiere el JWT del rol `CLIENTE`; `UsuarioId` se toma del token. Todos los pedidos creados desde la tienda se registran como delivery y requieren dirección, incluso si el cliente altera manualmente la solicitud. Los pedidos guardan la referencia de usuario y los datos del cliente se consultan en Auth. `GET /api/ventas/mis-pedidos` requiere JWT de cliente y devuelve únicamente las compras asociadas al ID del token. En la tienda, el voucher descargable se muestra solo después de que administración marque el pago como `PAGADO`; se descarga como HTML imprimible, que puede guardarse como PDF desde el navegador.
 Todas las operaciones administrativas requieren iniciar sesiÃ³n y enviar un JWT del rol `ADMIN` en `Authorization: Bearer <token>`. Esto incluye inventario, alertas, ventas, reportes, clientes, categorÃ­as y marcas. Los productos se pueden administrar en `GET /api/admin/productos`, que incluye productos activos e inactivos. Para activar/desactivar un producto usa `PUT /api/productos/{id}/estado` con `{"estado":"ACTIVO"}` o `{"estado":"INACTIVO"}`; no se elimina el historial.
 El panel administrativo puede consultar un cliente registrado por DNI con `GET /api/clientes/dni/{dni}`. La búsqueda requiere un JWT de `ADMIN` y solo devuelve cuentas con rol `CLIENTE`.
+El cliente autenticado puede consultar y actualizar sus datos con `GET` y `PUT /api/clientes/mi-perfil`, confirmando su contraseña actual; el cambio de contraseña se realiza con `PUT /api/clientes/mi-perfil/contrasena`, proporcionando contraseña actual, nueva y confirmación. El Gateway limita estas rutas al usuario dueño del token.
 
 La API valida tambiÃ©n en el servidor los precios, costos, volÃºmenes y cantidades: rechaza valores negativos; el stock configurado puede ser cero, mientras que los movimientos y artÃ­culos de venta requieren una cantidad mayor que cero.
 
@@ -225,7 +228,7 @@ DespuÃ©s de esta actualizaciÃ³n, vuelve a iniciar sesiÃ³n para obtener un 
 ```
 ## Ejemplo de inventario
 
-Los mínimos no se guardan ni se editan en Inventario: el backend genera alertas con umbrales fijos de 2 UND y 20 ML.
+Los mínimos no se guardan ni se editan: el panel marca como mínimo el inventario positivo de hasta 2 botellas, 2 decants de 10 ml y 4 decants de 5 ml; cero se muestra como agotado. El umbral del volumen libre continúa siendo 20 ml.
 
 ```json
 POST /api/inventario/1/configurar
@@ -237,7 +240,7 @@ POST /api/inventario/1/configurar
 }
 ```
 
-Los movimientos usan `UND` o `ML` y solo admiten `ENTRADACOMPRA`, `SALIDAVENTA`, `APERTURABOTELLA`, `AJUSTEPOSITIVO` y `AJUSTENEGATIVO`. Las alertas son `STOCKDEBOTELLABAJO` (`UND`) y `VOLUMENBAJODECANT` (`ML`).
+Para preparar decants se usa `POST /api/inventario/{id}/decant/stock/entrada`, enviando cantidad, tipo y presentación; el volumen libre se reduce automáticamente. El ajuste general se realiza con `POST /api/inventario/{id}/general/ajustar` y requiere motivo, que queda en cada movimiento generado. Los movimientos usan `UND` o `ML`; la preparación y los ajustes de decants también se registran en el historial.
 
 ## Ejemplo de checkout
 
@@ -258,7 +261,7 @@ Authorization: Bearer <token de CLIENTE>
 }
 ```
 
-Si la presentación 2 es un decant de 10 ml, una cantidad de 2 descuenta 20 ml y registra `PresentacionId` y `ReferenciaVentaId` en MovimientoInventario.
+Si la presentación 2 es un decant de 10 ml, una cantidad de 2 consume primero las unidades preparadas de esa presentación, luego los ml libres y abre botellas selladas solo si todavía falta volumen. La venta y las aperturas registran `PresentacionId` y `ReferenciaVentaId` en el historial de inventario.
 
 ## Venta administrativa y datos del comprador
 
@@ -292,7 +295,7 @@ Authorization: Bearer <token de ADMIN>
 - ENTREGADO
 - CANCELADO
 
-Una cancelaciÃ³n reintegra al inventario las botellas o mililitros descontados, una sola vez.
+Una cancelación reintegra al inventario las botellas o las unidades exactas de decant vendidas, una sola vez.
 
 ## Swagger
 
@@ -327,7 +330,7 @@ Para probar operaciones administrativas:
 1. Ejecuta `POST /api/auth/login/admin` desde Swagger con `usuario: admin` y la contraseÃ±a administrativa configurada.
 2. Copia el valor `token` de la respuesta.
 3. Pulsa **Authorize**, pega el token y confirma; Swagger adjuntarÃ¡ la autorizaciÃ³n a las operaciones protegidas.
-4. Las consultas de catálogo y los endpoints de inicio de sesión/registro son públicos. `POST /api/ventas/checkout` requiere un JWT de `CLIENTE`; subir un comprobante permite al cliente dueño del pedido o a un `ADMIN`. Las demás rutas administrativas requieren JWT de `ADMIN`.
+4. Las consultas de catálogo y los endpoints de inicio de sesión/registro son públicos. `POST /api/ventas/checkout` y las rutas de perfil requieren JWT de `CLIENTE`; subir un comprobante permite al cliente dueño del pedido o a un `ADMIN`. Las demás rutas administrativas requieren JWT de `ADMIN`.
 
 El botÃ³n **Authorize** solo envÃ­a el token al probar las operaciones; la autorizaciÃ³n real sigue aplicÃ¡ndose en el API Gateway.
 

@@ -24,6 +24,7 @@ BEGIN
         Apellido NVARCHAR(100) NOT NULL,
         DNI NVARCHAR(8) NOT NULL CONSTRAINT UQ_Usuario_DNI UNIQUE,
         Correo NVARCHAR(150) NOT NULL CONSTRAINT UQ_Usuario_Correo UNIQUE,
+        Telefono NVARCHAR(9) NULL,
         Direccion NVARCHAR(500) NULL,
         Usuario NVARCHAR(32) NOT NULL CONSTRAINT UQ_Usuario_Usuario UNIQUE,
         PasswordHash NVARCHAR(100) NOT NULL,
@@ -33,6 +34,8 @@ END;
 -- Compatibilidad con bases persistentes creadas antes del campo Apellido.
 IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'Apellido') IS NULL
     ALTER TABLE dbo.Usuario ADD Apellido NVARCHAR(100) NULL;
+IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'Telefono') IS NULL
+    ALTER TABLE dbo.Usuario ADD Telefono NVARCHAR(9) NULL;
 GO
 
 IF OBJECT_ID(N'dbo.UsuarioRol', N'U') IS NULL

@@ -102,7 +102,7 @@ class JwtGatewayFilterTest {
     }
 
     @Test
-    void publicCatalogAndCheckoutDoNotRequireToken() {
+    void publicCatalogDoesNotRequireTokenButCheckoutDoes() {
         JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
         ServerWebExchange catalog = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/productos/1002").build());
@@ -121,7 +121,27 @@ class JwtGatewayFilterTest {
         }).block();
 
         assertThat(forwardedCatalog.get()).isNotNull();
-        assertThat(forwardedCheckout.get()).isNotNull();
+        assertThat(forwardedCheckout.get()).isNull();
+        assertThat(checkout.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void clientCanAccessOwnProfileAndGatewaySetsAuthenticatedUserId() {
+        JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.put("/api/clientes/mi-perfil")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithRoles(List.of("CLIENTE")))
+                        .build());
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+
+        filter.filter(exchange, next -> {
+            forwarded.set(next);
+            return reactor.core.publisher.Mono.empty();
+        }).block();
+
+        assertThat(forwarded.get()).isNotNull();
+        assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-User-Id")).isEqualTo("42");
+        assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-User-Role")).isEqualTo("CLIENTE");
     }
 
     private String tokenWithRoles(List<String> roles) {

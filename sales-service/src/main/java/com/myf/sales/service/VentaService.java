@@ -39,21 +39,22 @@ public class VentaService {
   if(r.items()==null||r.items().isEmpty()) throw new IllegalArgumentException("La venta debe tener productos");
   if(usuarioId==null) throw new IllegalArgumentException("No se pudo identificar el usuario autenticado");
   if(!checkout&&r.cliente()==null) throw new IllegalArgumentException("Debes ingresar los datos del cliente para registrar la venta");
-  List<Prepared> prepared=new ArrayList<>(); BigDecimal subtotal=BigDecimal.ZERO;
+  List<Prepared> prepared=new ArrayList<>(); Map<Long,InventarioDto> inventoryByProduct=new HashMap<>(); BigDecimal subtotal=BigDecimal.ZERO;
 
   for(VentaRequest.Item item:r.items()){
    ProductoDto p=client.get().uri(productUrl+"/internal/api/productos/"+item.productoId()).retrieve().body(ProductoDto.class);
-   if(p==null||!"ACTIVO".equals(p.estado())) throw new IllegalArgumentException("Producto invÃ¡lido: "+item.productoId());
+   if(p==null||!"ACTIVO".equals(p.estado())) throw new IllegalArgumentException("Producto inválido: "+item.productoId());
    ProductoDto.PresentacionDto pr=elegirPresentacion(p,item.presentacionId());
    InventarioDto inv=client.get().uri(inventoryUrl+"/api/inventario/"+item.productoId()).retrieve().body(InventarioDto.class);
-   validarStock(p,pr,item.cantidad(),inv);
+   inventoryByProduct.put(item.productoId(),inv);
    BigDecimal line=pr.precio().multiply(BigDecimal.valueOf(item.cantidad()));
    subtotal=subtotal.add(line); prepared.add(new Prepared(p,pr,item.cantidad(),line));
   }
+  validarStockAgregado(prepared,inventoryByProduct);
 
   // El checkout no puede autoconcederse descuentos; los descuentos de ventas administrativas se validan.
   BigDecimal descuento=checkout?BigDecimal.ZERO:(r.descuento()==null?BigDecimal.ZERO:r.descuento());
-  if(descuento.compareTo(BigDecimal.ZERO)<0||descuento.compareTo(subtotal)>0) throw new IllegalArgumentException("Descuento invÃ¡lido");
+  if(descuento.compareTo(BigDecimal.ZERO)<0||descuento.compareTo(subtotal)>0) throw new IllegalArgumentException("Descuento inválido");
 
   Venta v=new Venta();
   v.setUsuarioId(usuarioId);
@@ -66,7 +67,7 @@ public class VentaService {
    v.setClienteDireccion(cliente.direccion()==null||cliente.direccion().isBlank()?null:cliente.direccion().trim());
   }
   v.setMetodoPago(r.metodoPago().toUpperCase()); v.setObservacion(r.observacion());
-  String tipoEntrega = r.tipoEntrega()==null?"RECOJO":r.tipoEntrega().toUpperCase(Locale.ROOT);
+  String tipoEntrega = checkout?"DELIVERY":r.tipoEntrega()==null?"RECOJO":r.tipoEntrega().toUpperCase(Locale.ROOT);
   String direccionEntrega = r.direccionEntrega()==null?null:r.direccionEntrega().trim();
   if("DELIVERY".equals(tipoEntrega) && checkout && (direccionEntrega==null || direccionEntrega.isBlank())) {
    throw new IllegalArgumentException("La dirección de entrega es obligatoria para delivery");
@@ -86,7 +87,9 @@ public class VentaService {
 
   List<Prepared> descontados=new ArrayList<>();
   try{
-   for(Prepared x:prepared){descontar(v,x);descontados.add(x);}
+   List<Prepared> discountOrder=new ArrayList<>(prepared);
+   discountOrder.sort(Comparator.comparing(x->x.presentacion.tipo().startsWith("DECANT_")));
+   for(Prepared x:discountOrder){descontar(v,x);descontados.add(x);}
   }catch(Exception ex){
    for(Prepared x:descontados){try{reintegrar(v,x);}catch(Exception ignored){}}
    throw new IllegalArgumentException("No se pudo completar la venta: "+mensaje(ex));
@@ -101,8 +104,8 @@ public class VentaService {
  public Venta cambiarEstado(Long id,String estado){
   Venta v=obtener(id); String nuevo=estado.toUpperCase();
   Set<String> permitidos=Set.of("PENDIENTE","CONFIRMADO","PREPARANDO","LISTO","ENTREGADO","CANCELADO","REGISTRADA");
-  if(!permitidos.contains(nuevo)) throw new IllegalArgumentException("Estado de pedido invÃ¡lido");
-  if("CANCELADO".equals(v.getEstado()) && !"CANCELADO".equals(nuevo)) throw new IllegalArgumentException("Un pedido cancelado no puede reactivarse automÃ¡ticamente");
+  if(!permitidos.contains(nuevo)) throw new IllegalArgumentException("Estado de pedido inválido");
+  if("CANCELADO".equals(v.getEstado()) && !"CANCELADO".equals(nuevo)) throw new IllegalArgumentException("Un pedido cancelado no puede reactivarse automáticamente");
   if("ENTREGADO".equals(v.getEstado()) && "CANCELADO".equals(nuevo)) throw new IllegalArgumentException("Un pedido entregado no puede cancelarse desde este flujo");
   if("CANCELADO".equals(nuevo)&&!"CANCELADO".equals(v.getEstado())&&!Boolean.TRUE.equals(v.getStockReintegrado())){
    reintegrarConCompensacion(v);
@@ -113,10 +116,10 @@ public class VentaService {
 
  @Transactional
  public Venta cambiarEstadoPago(Long id, String estadoPago){
-  if(estadoPago==null||estadoPago.isBlank()) throw new IllegalArgumentException("Estado de pago invÃ¡lido");
+  if(estadoPago==null||estadoPago.isBlank()) throw new IllegalArgumentException("Estado de pago inválido");
   Venta venta=obtener(id);
   String nuevo=estadoPago.toUpperCase(Locale.ROOT);
-  if(!Set.of("PENDIENTE","PAGADO").contains(nuevo)) throw new IllegalArgumentException("Estado de pago invÃ¡lido");
+  if(!Set.of("PENDIENTE","PAGADO").contains(nuevo)) throw new IllegalArgumentException("Estado de pago inválido");
   if("CANCELADO".equals(venta.getEstado())) throw new IllegalArgumentException("No se puede modificar el pago de un pedido cancelado");
   venta.setEstadoPago(nuevo);
   return repo.save(venta);
@@ -152,7 +155,7 @@ public class VentaService {
    }
    String message=compensacionCompleta
            ?"No se pudo completar el reintegro; se revirtieron los movimientos completados"
-           :"No se pudo completar el reintegro y la compensaciÃ³n quedÃ³ incompleta; se requiere conciliaciÃ³n manual";
+           :"No se pudo completar el reintegro y la compensación quedó incompleta; se requiere conciliación manual";
    throw new IllegalStateException(message,failure);
   }
  }
@@ -166,15 +169,35 @@ public class VentaService {
  private ProductoDto.PresentacionDto elegirPresentacion(ProductoDto p,Long id){
   if(p.presentaciones()==null||p.presentaciones().size()!=3) throw new IllegalArgumentException("Producto sin sus tres presentaciones configuradas");
   if(id==null) return p.presentaciones().stream().filter(x->"BOTELLA".equals(x.tipo())).findFirst().orElse(p.presentaciones().get(0));
-  return p.presentaciones().stream().filter(x->Objects.equals(x.id(),id)&&"ACTIVO".equals(x.estado())).findFirst().orElseThrow(()->new IllegalArgumentException("PresentaciÃ³n no disponible"));
+  return p.presentaciones().stream().filter(x->Objects.equals(x.id(),id)&&"ACTIVO".equals(x.estado())).findFirst().orElseThrow(()->new IllegalArgumentException("Presentación no disponible"));
  }
 
- private void validarStock(ProductoDto p,ProductoDto.PresentacionDto pr,int qty,InventarioDto inv){
-  if(inv==null) throw new IllegalArgumentException("Inventario no configurado para "+p.nombre());
-  if(pr.tipo().startsWith("DECANT_")){
-   int ml=pr.volumenMl().multiply(BigDecimal.valueOf(qty)).setScale(0,RoundingMode.CEILING).intValueExact();
-   if(inv.volumenDecantMl()==null||inv.volumenDecantMl()<ml) throw new IllegalArgumentException("Volumen insuficiente para "+p.nombre()+" ("+pr.volumenMl()+" ml)");
-  }else if(inv.stockActual()==null||inv.stockActual()<qty) throw new IllegalArgumentException("Stock insuficiente para "+p.nombre());
+ private void validarStockAgregado(List<Prepared> prepared,Map<Long,InventarioDto> inventoryByProduct){
+  Map<Long,List<Prepared>> byProduct=new LinkedHashMap<>();
+  for(Prepared item:prepared)byProduct.computeIfAbsent(item.productoId(),key->new ArrayList<>()).add(item);
+  for(Map.Entry<Long,List<Prepared>> entry:byProduct.entrySet()){
+   List<Prepared> items=entry.getValue();
+   InventarioDto inv=inventoryByProduct.get(entry.getKey());
+   String name=items.get(0).nombreProducto();
+   if(inv==null)throw new IllegalArgumentException("Inventario no configurado para "+name);
+   int closedBottles=inv.stockActual()==null?0:inv.stockActual();
+   int bottlesToSell=items.stream().filter(x->"BOTELLA".equals(x.presentacion.tipo())).mapToInt(Prepared::qty).sum();
+   if(closedBottles<bottlesToSell)throw new IllegalArgumentException("Stock insuficiente para "+name);
+   long decants10ToSell=items.stream().filter(x->"DECANT_10ML".equals(x.presentacion.tipo())).mapToLong(Prepared::qty).sum();
+   long decants5ToSell=items.stream().filter(x->"DECANT_5ML".equals(x.presentacion.tipo())).mapToLong(Prepared::qty).sum();
+   long missing10=Math.max(0,decants10ToSell-(inv.stockDecant10()==null?0:inv.stockDecant10()));
+   long missing5=Math.max(0,decants5ToSell-(inv.stockDecant5()==null?0:inv.stockDecant5()));
+   BigDecimal decantsToSell=BigDecimal.valueOf(missing10).multiply(BigDecimal.TEN)
+           .add(BigDecimal.valueOf(missing5).multiply(BigDecimal.valueOf(5)));
+   if(decantsToSell.signum()==0)continue;
+   BigDecimal bottleCapacity=items.get(0).producto.presentaciones().stream()
+           .filter(x->"BOTELLA".equals(x.tipo())).map(ProductoDto.PresentacionDto::volumenMl)
+           .filter(Objects::nonNull).findFirst().orElse(BigDecimal.ZERO).setScale(0,RoundingMode.FLOOR);
+   int bottlesAvailableForDecants=closedBottles-bottlesToSell;
+   BigDecimal decantCapacity=BigDecimal.valueOf(inv.volumenDecantMl()==null?0:inv.volumenDecantMl())
+           .add(bottleCapacity.multiply(BigDecimal.valueOf(bottlesAvailableForDecants)));
+   if(decantsToSell.compareTo(decantCapacity)>0)throw new IllegalArgumentException("Volumen insuficiente para "+name+" (incluyendo botellas selladas)");
+  }
  }
 
  private void descontar(Venta v,Prepared x){
@@ -182,17 +205,32 @@ public class VentaService {
  }
 
  private void descontar(Venta v,Prepared x,boolean ajusteCompensatorio){
-  Map<String,Object> body=new LinkedHashMap<>();body.put("motivo",(ajusteCompensatorio?"CompensaciÃ³n de cancelaciÃ³n ":"Venta ")+v.getNumeroVenta());body.put("usuarioId",v.getUsuarioId());body.put("referenciaVentaId",v.getId());body.put("presentacionId",x.presentacion.id());
+  Map<String,Object> body=new LinkedHashMap<>();body.put("motivo",(ajusteCompensatorio?"Compensación de cancelación ":"Venta ")+v.getNumeroVenta());body.put("usuarioId",v.getUsuarioId());body.put("referenciaVentaId",v.getId());body.put("presentacionId",x.presentacion.id());
   if(x.presentacion.tipo().startsWith("DECANT_")){
-   int ml=x.presentacion.volumenMl().multiply(BigDecimal.valueOf(x.qty)).setScale(0,RoundingMode.CEILING).intValueExact();body.put("mililitros",ml);
-   String path=ajusteCompensatorio?"/decant/ajuste/negativo":"/decant/salida";
+   String path;
+   if(ajusteCompensatorio){
+    body.put("cantidad",x.qty);
+    body.put("tipoPresentacion",x.presentacion.tipo());
+    path="/decant/stock/ajuste/negativo";
+   }else{
+    int ml=x.presentacion.volumenMl().multiply(BigDecimal.valueOf(x.qty)).setScale(0,RoundingMode.CEILING).intValueExact();
+    body.put("mililitros",ml);
+    body.put("cantidadDecants",x.qty);
+    body.put("tipoPresentacion",x.presentacion.tipo());
+    int bottleMl=x.producto.presentaciones().stream().filter(p->"BOTELLA".equals(p.tipo()))
+            .map(ProductoDto.PresentacionDto::volumenMl).filter(Objects::nonNull).findFirst()
+            .orElseThrow(()->new IllegalArgumentException("El producto no tiene volumen de botella configurado"))
+            .setScale(0,RoundingMode.FLOOR).intValueExact();
+    body.put("botellaMl",bottleMl);
+    path="/decant/venta";
+   }
    client.post().uri(inventoryUrl+"/api/inventario/"+x.productoId()+path).body(body).retrieve().toBodilessEntity();
   }else{body.put("cantidad",x.qty);String path=ajusteCompensatorio?"/ajuste/negativo":"/salida";client.post().uri(inventoryUrl+"/api/inventario/"+x.productoId()+path).body(body).retrieve().toBodilessEntity();}
  }
 
  private void reintegrar(Venta v,Prepared x){
   Map<String,Object> body=new LinkedHashMap<>();body.put("motivo","Reintegro "+v.getNumeroVenta());body.put("usuarioId",v.getUsuarioId());body.put("referenciaVentaId",v.getId());body.put("presentacionId",x.presentacion.id());
-  if(x.presentacion.tipo().startsWith("DECANT_")){int ml=x.presentacion.volumenMl().multiply(BigDecimal.valueOf(x.qty)).setScale(0,RoundingMode.CEILING).intValueExact();body.put("mililitros",ml);client.post().uri(inventoryUrl+"/api/inventario/"+x.productoId()+"/decant/ajuste/positivo").body(body).retrieve().toBodilessEntity();}
+  if(x.presentacion.tipo().startsWith("DECANT_")){body.put("cantidad",x.qty);body.put("tipoPresentacion",x.presentacion.tipo());client.post().uri(inventoryUrl+"/api/inventario/"+x.productoId()+"/decant/stock/ajuste/positivo").body(body).retrieve().toBodilessEntity();}
   else{body.put("cantidad",x.qty);client.post().uri(inventoryUrl+"/api/inventario/"+x.productoId()+"/ajuste/positivo").body(body).retrieve().toBodilessEntity();}
  }
 

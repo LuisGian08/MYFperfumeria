@@ -17,13 +17,26 @@ BEGIN
   Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Inventario PRIMARY KEY,
   ProductoId BIGINT NOT NULL CONSTRAINT UQ_Inventario_Producto UNIQUE,
   StockActual INT NOT NULL CONSTRAINT DF_Inventario_Stock DEFAULT 0,
+  StockDecant10 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant10 DEFAULT 0,
+  StockDecant5 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant5 DEFAULT 0,
   VolumenDecantMl INT NOT NULL CONSTRAINT DF_Inventario_DecantMl DEFAULT 0,
   Version BIGINT NOT NULL CONSTRAINT DF_Inventario_Version DEFAULT 0,
   FechaActualizacion DATETIME2 NOT NULL CONSTRAINT DF_Inventario_Fecha DEFAULT SYSUTCDATETIME(),
   CONSTRAINT CK_Inventario_Stock CHECK(StockActual>=0),
+  CONSTRAINT CK_Inventario_StockDecant10 CHECK(StockDecant10>=0),
+  CONSTRAINT CK_Inventario_StockDecant5 CHECK(StockDecant5>=0),
   CONSTRAINT CK_Inventario_DecantMl CHECK(VolumenDecantMl>=0)
  );
 END;
+IF COL_LENGTH(N'dbo.Inventario',N'StockDecant10') IS NULL
+ ALTER TABLE dbo.Inventario ADD StockDecant10 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant10 DEFAULT 0 WITH VALUES;
+IF COL_LENGTH(N'dbo.Inventario',N'StockDecant5') IS NULL
+ ALTER TABLE dbo.Inventario ADD StockDecant5 INT NOT NULL CONSTRAINT DF_Inventario_StockDecant5 DEFAULT 0 WITH VALUES;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Inventario_StockDecant10' AND parent_object_id=OBJECT_ID(N'dbo.Inventario'))
+ ALTER TABLE dbo.Inventario ADD CONSTRAINT CK_Inventario_StockDecant10 CHECK(StockDecant10>=0);
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Inventario_StockDecant5' AND parent_object_id=OBJECT_ID(N'dbo.Inventario'))
+ ALTER TABLE dbo.Inventario ADD CONSTRAINT CK_Inventario_StockDecant5 CHECK(StockDecant5>=0);
 IF OBJECT_ID(N'dbo.MovimientoInventario',N'U') IS NULL
 BEGIN
  CREATE TABLE dbo.MovimientoInventario(
