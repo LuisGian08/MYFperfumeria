@@ -202,6 +202,7 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      ADMIN1_PASSWORD: ${ADMIN1_PASSWORD:-}
     depends_on:
       db-init-auth:
         condition: service_completed_successfully

@@ -14,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.List;
 import java.util.Objects;
@@ -33,20 +35,48 @@ public class AuthService {
         this.jwt = jwt;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(noRollbackFor = {IllegalArgumentException.class, CuentaBloqueadaException.class})
     public AuthResponse login(LoginRequest request, String requiredRole) {
         String login = request.usuario().trim();
-        Usuario user = users.findByUsuarioIgnoreCase(login)
-                .or(() -> users.findByCorreoIgnoreCase(login.toLowerCase(Locale.ROOT)))
+        Usuario user = users.findForAuthenticationByUsuario(login)
+                .or(() -> users.findForAuthenticationByCorreo(login.toLowerCase(Locale.ROOT)))
                 .orElseThrow(() -> new IllegalArgumentException("Usuario o contraseña incorrectos"));
 
         boolean hasRole = user.getRoles().stream()
                 .anyMatch(role -> requiredRole.equalsIgnoreCase(role.getNombre()));
-        if (!hasRole || !encoder.matches(request.password(), user.getPasswordHash())) {
+        if (!hasRole) {
             throw new IllegalArgumentException("Usuario o contraseña incorrectos");
         }
 
-        return response(user);
+        Instant now = Instant.now();
+        if (user.getLockedUntil() != null && now.isBefore(user.getLockedUntil())) {
+            throw new CuentaBloqueadaException("Cuenta bloqueada por intentos fallidos. Intente nuevamente en "
+                    + Math.max(1, Duration.between(now, user.getLockedUntil()).toMinutes()) + " minuto(s).");
+        }
+        if (user.getLockedUntil() != null) {
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
+        }
+
+        if (!encoder.matches(request.password(), user.getPasswordHash())) {
+            int failedAttempts = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(failedAttempts);
+            if (failedAttempts > 3) {
+                Duration lockDuration = "ADMIN".equalsIgnoreCase(requiredRole)
+                        ? Duration.ofDays(1)
+                        : Duration.ofHours(1);
+                user.setLockedUntil(now.plus(lockDuration));
+                users.save(user);
+                throw new CuentaBloqueadaException("Cuenta bloqueada por demasiados intentos. "
+                        + ("ADMIN".equalsIgnoreCase(requiredRole) ? "Vuelva a intentarlo en 24 horas." : "Vuelva a intentarlo en 1 hora."));
+            }
+            users.save(user);
+            throw new IllegalArgumentException("Usuario o contraseña incorrectos");
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        return response(users.save(user));
     }
 
     @Transactional
@@ -132,6 +162,18 @@ public class AuthService {
     @Transactional
     public void cambiarContrasena(Long userId, CambiarContrasenaRequest request) {
         Usuario user = cliente(userId);
+        cambiarContrasena(user, request);
+    }
+
+    @Transactional
+    public void cambiarContrasenaAdmin(Long userId, CambiarContrasenaRequest request) {
+        Usuario user = users.findById(userId)
+                .filter(account -> account.getRoles().stream().anyMatch(role -> "ADMIN".equalsIgnoreCase(role.getNombre())))
+                .orElseThrow(() -> new IllegalArgumentException("No se encontró la cuenta administrativa"));
+        cambiarContrasena(user, request);
+    }
+
+    private void cambiarContrasena(Usuario user, CambiarContrasenaRequest request) {
         if (!encoder.matches(request.passwordActual(), user.getPasswordHash())) {
             throw new IllegalArgumentException("La contraseña actual no es correcta");
         }

@@ -3,11 +3,14 @@ package com.myf.auth.controller;
 import com.myf.auth.dto.AuthResponse;
 import com.myf.auth.dto.LoginRequest;
 import com.myf.auth.dto.RegisterRequest;
+import com.myf.auth.dto.CambiarContrasenaRequest;
+import com.myf.auth.service.CuentaBloqueadaException;
 import com.myf.auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -45,9 +48,27 @@ public class AuthController {
         }
     }
 
+    @PutMapping("/admin/contrasena")
+    @Operation(summary = "Cambiar la contraseña del administrador autenticado")
+    public ResponseEntity<?> cambiarContrasenaAdmin(@RequestHeader("X-User-Id") Long userId,
+                                                    @RequestHeader("X-User-Role") String role,
+                                                    @Valid @RequestBody CambiarContrasenaRequest request) {
+        if (!"ADMIN".equalsIgnoreCase(role)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Se requiere una cuenta administrativa"));
+        }
+        try {
+            service.cambiarContrasenaAdmin(userId, request);
+            return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada correctamente"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     private ResponseEntity<?> login(LoginRequest request, String role) {
         try {
             return ResponseEntity.ok(service.login(request, role));
+        } catch (CuentaBloqueadaException e) {
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }

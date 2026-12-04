@@ -126,28 +126,3 @@ body{background:var(--paper);color:var(--ink)}
 .profile-actions .btn{flex:1;min-height:48px}
 @media(max-width:600px){.profile-card .form-grid{grid-template-columns:1fr}}
 @media(max-width:440px){.profile-actions{flex-direction:column}.profile-details div{grid-template-columns:1fr;gap:5px}}
-body{zoom:.8}
-
-/* Ajuste de escala para catálogo y contenido, sin modificar los botones. */
-.site-header{height:92px}
-.brand b{font-size:40px}
-.desktop-nav a{font-size:19.2px}
-.editorial-hero{min-height:700px}
-.editorial-hero h1{font-size:clamp(78px,8vw,128px)}
-.editorial-hero p{font-size:22.8px}
-.hero-carousel{height:540px}
-.editorial-strip{min-height:88px}
-.editorial-strip span{font-size:18px}
-.catalog-section{max-width:1640px;padding-inline:clamp(24px,4vw,64px)}
-.section-heading h2{font-size:clamp(57.6px,5.8vw,88px)}
-.section-heading p{font-size:18px}
-.product-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:26px}
-.product-media{height:350px}
-.product-brand{font-size:14.4px}
-.product-name{font-size:36px}
-.product-meta{font-size:16.8px;min-height:22px}
-.product-price{font-size:28.8px}
-.hero-points,.catalog-tools,.filter-toggle{font-size:18px}
-@media(max-width:1050px){.product-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}}
-@media(max-width:760px){.site-header{height:auto;min-height:82px}.brand b{font-size:30px}.desktop-nav a{font-size:16.8px}.editorial-hero{min-height:0}.editorial-hero h1{font-size:clamp(64.8px,16.8vw,96px)}.editorial-hero p{font-size:19.2px}.hero-carousel{height:390px}.editorial-strip span{font-size:15.6px}.catalog-section{padding:68px 18px 78px}.section-heading h2{font-size:52.8px}.section-heading p{font-size:16.8px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.product-media{height:240px}.product-name{font-size:25.2px}.product-meta{font-size:14.4px}.product-price{font-size:20.4px}.product-brand{font-size:10.8px}}
-@media(max-width:390px){.product-grid{gap:10px}.product-media{height:210px}.product-name{font-size:22.8px}}

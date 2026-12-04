@@ -188,6 +188,31 @@ $('logout').onclick = () => {
   showApp();
 };
 
+$('adminPasswordForm').onsubmit = async event => {
+  event.preventDefault();
+  $('adminPasswordMsg').textContent = '';
+
+  if ($('adminNewPassword').value !== $('adminConfirmPassword').value) {
+    $('adminPasswordMsg').textContent = 'La nueva contraseña y su confirmación no coinciden.';
+    return;
+  }
+
+  try {
+    const result = await req('/api/auth/admin/contrasena', {
+      method: 'PUT',
+      body: JSON.stringify({
+        passwordActual: $('adminCurrentPassword').value,
+        passwordNueva: $('adminNewPassword').value,
+        confirmarPassword: $('adminConfirmPassword').value
+      })
+    });
+    $('adminPasswordForm').reset();
+    $('adminPasswordMsg').textContent = result.mensaje;
+  } catch (error) {
+    $('adminPasswordMsg').textContent = error.message;
+  }
+};
+
 
 // ======================================================
 // NAVEGACIÓN
@@ -201,7 +226,8 @@ const title = {
   pedidos: 'Pedidos',
   clientes: 'Clientes',
   alertas: 'Alertas',
-  reportes: 'Reportes'
+  reportes: 'Reportes',
+  seguridad: 'Seguridad'
 };
 
 

@@ -3,6 +3,7 @@ package com.myf.auth.service;
 import com.myf.auth.dto.AuthResponse;
 import com.myf.auth.dto.ActualizarPerfilRequest;
 import com.myf.auth.dto.CambiarContrasenaRequest;
+import com.myf.auth.dto.LoginRequest;
 import com.myf.auth.dto.RegisterRequest;
 import com.myf.auth.entity.Rol;
 import com.myf.auth.entity.Usuario;
@@ -17,8 +18,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -164,6 +167,94 @@ class AuthServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("La nueva contraseña y su confirmación no coinciden");
         verify(repository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void clientAccountIsLockedForAnHourAfterFourthIncorrectPassword() {
+        Usuario client = clientAccount();
+        when(repository.findForAuthenticationByUsuario("ana123")).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("incorrecta", "hash-actual")).thenReturn(false);
+        when(repository.save(client)).thenReturn(client);
+
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThatThrownBy(() -> service.login(new LoginRequest("ana123", "incorrecta"), "CLIENTE"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Usuario o contraseña incorrectos");
+            assertThat(client.getFailedLoginAttempts()).isEqualTo(attempt);
+        }
+
+        Instant beforeLock = Instant.now();
+        assertThatThrownBy(() -> service.login(new LoginRequest("ana123", "incorrecta"), "CLIENTE"))
+                .isInstanceOf(CuentaBloqueadaException.class)
+                .hasMessageContaining("1 hora");
+
+        assertThat(client.getFailedLoginAttempts()).isEqualTo(4);
+        assertThat(client.getLockedUntil()).isAfterOrEqualTo(beforeLock.plusSeconds(3599))
+                .isBeforeOrEqualTo(beforeLock.plusSeconds(3601));
+        verify(repository, times(4)).save(client);
+    }
+
+    @Test
+    void adminAccountIsLockedForOneDayAfterFourthIncorrectPassword() {
+        Usuario admin = new Usuario();
+        admin.setUsuario("ADMIN1");
+        admin.setPasswordHash("hash-admin");
+        Rol adminRole = new Rol();
+        adminRole.setNombre("ADMIN");
+        admin.getRoles().add(adminRole);
+        when(repository.findForAuthenticationByUsuario("ADMIN1")).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("incorrecta", "hash-admin")).thenReturn(false);
+        when(repository.save(admin)).thenReturn(admin);
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThatThrownBy(() -> service.login(new LoginRequest("ADMIN1", "incorrecta"), "ADMIN"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        Instant beforeLock = Instant.now();
+        assertThatThrownBy(() -> service.login(new LoginRequest("ADMIN1", "incorrecta"), "ADMIN"))
+                .isInstanceOf(CuentaBloqueadaException.class)
+                .hasMessageContaining("24 horas");
+
+        assertThat(admin.getLockedUntil()).isAfterOrEqualTo(beforeLock.plusSeconds(86399))
+                .isBeforeOrEqualTo(beforeLock.plusSeconds(86401));
+    }
+
+    @Test
+    void successfulLoginClearsFailedAttempts() {
+        Usuario client = clientAccount();
+        client.setFailedLoginAttempts(2);
+        when(repository.findForAuthenticationByUsuario("ana123")).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("clave-correcta", "hash-actual")).thenReturn(true);
+        when(repository.save(client)).thenReturn(client);
+        when(jwtService.create(client)).thenReturn("jwt-de-prueba");
+
+        service.login(new LoginRequest("ana123", "clave-correcta"), "CLIENTE");
+
+        assertThat(client.getFailedLoginAttempts()).isZero();
+        assertThat(client.getLockedUntil()).isNull();
+        verify(repository).save(client);
+    }
+
+    @Test
+    void adminCanChangeOwnPasswordAfterConfirmingCurrentPassword() {
+        Usuario admin = new Usuario();
+        admin.setId(42L);
+        admin.setPasswordHash("hash-actual");
+        Rol adminRole = new Rol();
+        adminRole.setNombre("ADMIN");
+        admin.getRoles().add(adminRole);
+        when(repository.findById(42L)).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("clave-actual", "hash-actual")).thenReturn(true);
+        when(passwordEncoder.matches("clave-nueva", "hash-actual")).thenReturn(false);
+        when(passwordEncoder.encode("clave-nueva")).thenReturn("hash-nuevo");
+        when(repository.save(admin)).thenReturn(admin);
+
+        service.cambiarContrasenaAdmin(42L,
+                new CambiarContrasenaRequest("clave-actual", "clave-nueva", "clave-nueva"));
+
+        assertThat(admin.getPasswordHash()).isEqualTo("hash-nuevo");
+        verify(repository).save(admin);
     }
 
     private Usuario clientAccount() {

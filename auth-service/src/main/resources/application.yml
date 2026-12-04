@@ -25,3 +25,6 @@ management:
 jwt:
   secret: ${JWT_SECRET:MYF-Perfumes-Dev-Secret-Key-Change-In-Production-2026-12345}
   expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+myf:
+  bootstrap:
+    admin1-password: ${ADMIN1_PASSWORD:}

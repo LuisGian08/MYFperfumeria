@@ -1,6 +1,7 @@
 package com.myf.auth.entity;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -36,6 +37,12 @@ public class Usuario {
     @Column(name = "PasswordHash", nullable = false, length = 100)
     private String passwordHash;
 
+    @Column(name = "IntentosFallidos", nullable = false)
+    private int failedLoginAttempts;
+
+    @Column(name = "BloqueadoHasta")
+    private Instant lockedUntil;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "UsuarioRol", schema = "dbo",
             joinColumns = @JoinColumn(name = "UsuarioId"),
@@ -60,5 +67,9 @@ public class Usuario {
     public void setUsuario(String usuario) { this.usuario = usuario; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public int getFailedLoginAttempts() { return failedLoginAttempts; }
+    public void setFailedLoginAttempts(int failedLoginAttempts) { this.failedLoginAttempts = failedLoginAttempts; }
+    public Instant getLockedUntil() { return lockedUntil; }
+    public void setLockedUntil(Instant lockedUntil) { this.lockedUntil = lockedUntil; }
     public Set<Rol> getRoles() { return roles; }
 }

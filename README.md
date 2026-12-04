@@ -129,6 +129,26 @@ Al finalizar, el script espera a que Gateway y el frontend respondan e imprime e
 
 Los puertos del frontend, Gateway y RabbitMQ se pueden cambiar en `.env` con `FRONTEND_HOST_PORT`, `GATEWAY_HOST_PORT`, `RABBITMQ_HOST_PORT` y `RABBITMQ_MANAGEMENT_HOST_PORT`. Los datos se conservan en volúmenes de Docker al detener el stack con `.\stop-all.ps1`. No uses `docker compose down -v`, porque borra las bases y datos persistentes.
 
+### Monitoreo y Swagger desde una VM de Google Cloud
+
+Grafana (`3001`), Prometheus (`9090`) y Gateway/Swagger (`8088`) se enlazan a `127.0.0.1` en el host para no exponerlos directamente a Internet. Para abrirlos desde tu computadora, crea un túnel SSH local con Google Cloud CLI:
+
+```powershell
+gcloud compute ssh NOMBRE_VM --project ID_PROYECTO --zone us-central1-f -- -N -L 3001:127.0.0.1:3001 -L 9090:127.0.0.1:9090 -L 8088:127.0.0.1:8088
+```
+
+Mientras ese comando siga ejecutándose, abre en tu computadora:
+
+- Grafana: `http://localhost:3001` (usuario y contraseña definidos por `GRAFANA_USER` y `GRAFANA_PASSWORD` en `.env`).
+- Prometheus: `http://localhost:9090`.
+- Swagger consolidado: `http://localhost:8088/swagger-ui.html`.
+
+No abras estos puertos en las reglas de firewall de Google Cloud. En el panel administrativo, la pestaña **Seguridad** permite cambiar la contraseña del administrador autenticado. Después de más de tres contraseñas incorrectas (al cuarto intento), la cuenta se bloquea por una hora para clientes y por 24 horas para administradores; un inicio correcto reinicia el contador.
+
+El usuario inicial adicional `ADMIN1` se crea solo si `ADMIN1_PASSWORD` está configurado en el `.env` privado antes de iniciar Auth. Debe tener entre 8 y 72 caracteres. No pongas esa contraseña en el código ni subas `.env` al repositorio. La inicialización no reemplaza la contraseña de un usuario `ADMIN1` que ya exista.
+
+Para actualizar un despliegue existente, conserva su `.env` y ejecuta desde la carpeta del proyecto después de copiar la versión nueva: `docker compose up --force-recreate db-init-auth` para aplicar y observar la migración compatible con datos existentes, seguido de `docker compose up -d --build auth gateway frontend`. No elimines los volúmenes de SQL Server.
+
 Los siguientes scripts `Reset_*_Database.sql` son destructivos. Ejecútalos solo si quieres borrar y recrear esa base en una instancia SQL Server a la que estés conectado:
 
 - `database/Reset_Auth_Database.sql`

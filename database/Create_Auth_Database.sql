@@ -36,6 +36,11 @@ IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'
     ALTER TABLE dbo.Usuario ADD Apellido NVARCHAR(100) NULL;
 IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'Telefono') IS NULL
     ALTER TABLE dbo.Usuario ADD Telefono NVARCHAR(9) NULL;
+IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'IntentosFallidos') IS NULL
+    ALTER TABLE dbo.Usuario ADD IntentosFallidos INT NOT NULL
+        CONSTRAINT DF_Usuario_IntentosFallidos DEFAULT 0;
+IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'BloqueadoHasta') IS NULL
+    ALTER TABLE dbo.Usuario ADD BloqueadoHasta DATETIME2(7) NULL;
 GO
 
 IF OBJECT_ID(N'dbo.UsuarioRol', N'U') IS NULL
