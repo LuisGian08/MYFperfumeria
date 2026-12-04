@@ -40,7 +40,15 @@ IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'
     ALTER TABLE dbo.Usuario ADD IntentosFallidos INT NOT NULL
         CONSTRAINT DF_Usuario_IntentosFallidos DEFAULT 0;
 IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Usuario', N'BloqueadoHasta') IS NULL
-    ALTER TABLE dbo.Usuario ADD BloqueadoHasta DATETIME2(7) NULL;
+    ALTER TABLE dbo.Usuario ADD BloqueadoHasta DATETIMEOFFSET(7) NULL;
+ELSE IF OBJECT_ID(N'dbo.Usuario', N'U') IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.Usuario')
+      AND name = N'BloqueadoHasta'
+      AND TYPE_NAME(system_type_id) = N'datetime2'
+)
+    ALTER TABLE dbo.Usuario ALTER COLUMN BloqueadoHasta DATETIMEOFFSET(7) NULL;
 GO
 
 IF OBJECT_ID(N'dbo.UsuarioRol', N'U') IS NULL
