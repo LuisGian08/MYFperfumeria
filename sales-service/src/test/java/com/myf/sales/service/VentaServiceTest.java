@@ -87,7 +87,9 @@ class VentaServiceTest {
 
         assertThatThrownBy(() -> service.crear(checkoutRequest(BigDecimal.ZERO, 2), true, 7L))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Stock insuficiente");
+                .hasMessageContaining("Stock insuficiente")
+                .hasMessageContaining("hay 1 botella(s) disponible(s)")
+                .hasMessageContaining("se solicitaron 2");
 
         verify(ventaRepository, never()).save(any(Venta.class));
         verifyNoInteractions(rabbitTemplate);
@@ -136,7 +138,8 @@ class VentaServiceTest {
 
         assertThatThrownBy(() -> service.crear(request, true, 7L))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Volumen insuficiente");
+                .hasMessageContaining("Stock insuficiente")
+                .hasMessageContaining("decant 10 ml: 0 disponible(s), solicitado(s) 2");
 
         verify(ventaRepository, never()).save(any(Venta.class));
         restServer.verify();

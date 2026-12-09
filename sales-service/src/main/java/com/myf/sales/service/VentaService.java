@@ -182,11 +182,14 @@ public class VentaService {
    if(inv==null)throw new IllegalArgumentException("Inventario no configurado para "+name);
    int closedBottles=inv.stockActual()==null?0:inv.stockActual();
    int bottlesToSell=items.stream().filter(x->"BOTELLA".equals(x.presentacion.tipo())).mapToInt(Prepared::qty).sum();
-   if(closedBottles<bottlesToSell)throw new IllegalArgumentException("Stock insuficiente para "+name);
+   if(closedBottles<bottlesToSell)throw new IllegalArgumentException("Stock insuficiente para "+name+
+           ": hay "+closedBottles+" botella(s) disponible(s) y se solicitaron "+bottlesToSell+".");
    long decants10ToSell=items.stream().filter(x->"DECANT_10ML".equals(x.presentacion.tipo())).mapToLong(Prepared::qty).sum();
    long decants5ToSell=items.stream().filter(x->"DECANT_5ML".equals(x.presentacion.tipo())).mapToLong(Prepared::qty).sum();
-   long missing10=Math.max(0,decants10ToSell-(inv.stockDecant10()==null?0:inv.stockDecant10()));
-   long missing5=Math.max(0,decants5ToSell-(inv.stockDecant5()==null?0:inv.stockDecant5()));
+   long prepared10=inv.stockDecant10()==null?0:inv.stockDecant10();
+   long prepared5=inv.stockDecant5()==null?0:inv.stockDecant5();
+   long missing10=Math.max(0,decants10ToSell-prepared10);
+   long missing5=Math.max(0,decants5ToSell-prepared5);
    BigDecimal decantsToSell=BigDecimal.valueOf(missing10).multiply(BigDecimal.TEN)
            .add(BigDecimal.valueOf(missing5).multiply(BigDecimal.valueOf(5)));
    if(decantsToSell.signum()==0)continue;
@@ -196,7 +199,21 @@ public class VentaService {
    int bottlesAvailableForDecants=closedBottles-bottlesToSell;
    BigDecimal decantCapacity=BigDecimal.valueOf(inv.volumenDecantMl()==null?0:inv.volumenDecantMl())
            .add(bottleCapacity.multiply(BigDecimal.valueOf(bottlesAvailableForDecants)));
-   if(decantsToSell.compareTo(decantCapacity)>0)throw new IllegalArgumentException("Volumen insuficiente para "+name+" (incluyendo botellas selladas)");
+   if(decantsToSell.compareTo(decantCapacity)>0){
+    List<String> availability=new ArrayList<>();
+    if(decants10ToSell>0){
+     BigDecimal capacity10=decantCapacity.subtract(BigDecimal.valueOf(missing5).multiply(BigDecimal.valueOf(5))).max(BigDecimal.ZERO);
+     long available10=prepared10+capacity10.divideToIntegralValue(BigDecimal.TEN).longValue();
+     availability.add("decant 10 ml: "+available10+" disponible(s), solicitado(s) "+decants10ToSell);
+    }
+    if(decants5ToSell>0){
+     BigDecimal capacity5=decantCapacity.subtract(BigDecimal.valueOf(missing10).multiply(BigDecimal.TEN)).max(BigDecimal.ZERO);
+     long available5=prepared5+capacity5.divideToIntegralValue(BigDecimal.valueOf(5)).longValue();
+     availability.add("decant 5 ml: "+available5+" disponible(s), solicitado(s) "+decants5ToSell);
+    }
+    throw new IllegalArgumentException("Stock insuficiente para "+name+": "+String.join("; ",availability)+
+            ". La capacidad de decants es compartida entre presentaciones.");
+   }
   }
  }
 

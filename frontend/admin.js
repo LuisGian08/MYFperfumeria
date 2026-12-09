@@ -27,12 +27,19 @@ let userId = Number(localStorage.getItem('myf_user') || 1);
 
 let products = [];
 let inventories = [];
+let atomizerStocks = [];
 let brands = [];
 let categories = [];
 let orders = [];
 let inventorySort = { key: null, direction: 'desc' };
 let inventoryFocusProductId = null;
 let dashboardDailyRows = [];
+let purchaseItems = [];
+
+const atomizerPurchaseOptions = [
+  { tipo: 'FRASCO_5ML', label: 'Frasco atomizador de 5 ml (etiqueta incluida)', costo: 1.50 },
+  { tipo: 'FRASCO_10ML', label: 'Frasco atomizador de 10 ml (etiqueta incluida)', costo: 2.00 }
+];
 
 const $ = id => document.getElementById(id);
 
@@ -837,8 +844,10 @@ async function loadInventory() {
 
   try {
 
-    inventories =
-        await req('/api/inventario');
+    [inventories, atomizerStocks] = await Promise.all([
+      req('/api/inventario'),
+      req('/api/inventario/atomizadores')
+    ]);
 
 
     if (!products.length) {
@@ -847,6 +856,7 @@ async function loadInventory() {
 
 
     renderInventory();
+    renderAtomizerStocks();
 
   } catch (e) {
 
@@ -970,8 +980,8 @@ function renderInventory() {
               ? inventoryStockCell(decantMl, 'ml', mlStatus)
               : '<span class="inventory-not-available">—</span>'}</td>
             <td>
-              <button class="row-action" type="button" data-update-inventory="${p.id}">
-                Actualizar stock
+              <button class="inventory-edit-button" type="button" data-update-inventory="${p.id}" aria-label="Editar inventario de ${escapeHtml(p.nombre)}" title="Editar inventario">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 13h5M8 17h3M15.5 14.5l4-4 2 2-4 4-3 1z"></path></svg>
               </button>
             </td>
           </tr>
@@ -992,6 +1002,20 @@ function renderInventory() {
         ? (inventorySort.direction === 'desc' ? '▼' : '▲')
         : '↕';
   });
+}
+
+function renderAtomizerStocks() {
+  const stockByType = new Map((atomizerStocks || []).map(item => [item.tipo, item]));
+  $('atomizerStockGrid').innerHTML = atomizerPurchaseOptions.map(option => {
+    const stock = stockByType.get(option.tipo);
+    const quantity = Number(stock?.cantidad || 0);
+    const status = quantity > 0 ? 'ok' : 'out';
+    return `<article class="atomizer-stock-card">
+      <div><small>${option.tipo === 'FRASCO_5ML' ? 'DECANT 5 ML' : 'DECANT 10 ML'}</small><h4>${escapeHtml(option.label)}</h4></div>
+      <strong class="atomizer-quantity ${status}">${quantity}<span> unidades</span></strong>
+      <p>Costo fijo con etiqueta: ${money(Number(stock?.costoUnitario ?? option.costo))} · Se consume al preparar decants.</p>
+    </article>`;
+  }).join('');
 }
 
 $('inventorySearch').addEventListener('input', () => {
@@ -1028,6 +1052,292 @@ function inventoryStockCell(value, unit, status) {
   </span>`;
 }
 
+function ensurePurchaseModal() {
+  if ($('purchaseModal')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal" id="purchaseModal" aria-hidden="true">
+      <div class="modal-card purchase-modal-card">
+        <button class="close" id="closePurchaseModal" type="button" aria-label="Cerrar">×</button>
+        <small>Ingreso de inventario</small><h2>Registrar pedido</h2>
+        <p>La fecha se registra automáticamente. Al guardar, el pedido se recibe y actualiza las existencias.</p>
+        <label>Buscar perfume o frasco<input id="purchaseItemSearch" type="search" autocomplete="off" placeholder="Escribe nombre, marca o frasco..."></label>
+        <div id="purchaseItemResults" class="purchase-item-results" aria-live="polite"></div>
+        <form id="purchaseForm">
+          <div class="purchase-lines-heading"><h3>Artículos del pedido</h3><span>Frascos: S/ 1.50 (5 ml) · S/ 2.00 (10 ml), etiqueta incluida</span></div>
+          <div class="table-wrap"><table class="purchase-lines-table"><thead><tr><th>Artículo</th><th>Cantidad</th><th>Costo unitario</th><th>Subtotal</th><th></th></tr></thead><tbody id="purchaseItems"></tbody></table></div>
+          <p id="purchaseEmpty" class="purchase-empty">Busca y agrega perfumes o frascos al pedido.</p>
+          <div class="form-grid purchase-form-fields">
+            <label>Costo total de envío<input id="purchaseShipping" type="number" min="0" step="0.01" value="0.00" required></label>
+            <label>Observación opcional<textarea id="purchaseObservation" rows="2" maxlength="1000"></textarea></label>
+          </div>
+          <p class="purchase-cost-note">El envío se divide en partes iguales por cada botella completa; no se asigna a los frascos atomizadores. Merma estimada: 5% del rendimiento para calcular el costo de decants.</p>
+          <div class="purchase-totals" id="purchaseTotals"></div>
+          <p id="purchaseMsg" class="error" role="status"></p>
+          <button class="primary full" id="savePurchase" type="submit">Registrar y recibir pedido</button>
+        </form>
+      </div>
+    </div>`);
+
+  $('closePurchaseModal').onclick = closePurchaseModal;
+  $('purchaseModal').addEventListener('click', event => {
+    if (event.target === $('purchaseModal')) closePurchaseModal();
+  });
+  $('purchaseItemSearch').addEventListener('input', renderPurchaseSearch);
+  $('purchaseShipping').addEventListener('input', renderPurchaseTotals);
+  $('purchaseForm').onsubmit = submitPurchaseOrder;
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && $('purchaseModal')?.classList.contains('open')) {
+      closePurchaseModal();
+    }
+  });
+}
+
+function openPurchaseModal() {
+  ensurePurchaseModal();
+  purchaseItems = [];
+  $('purchaseItemSearch').value = '';
+  $('purchaseShipping').value = '0.00';
+  $('purchaseObservation').value = '';
+  $('purchaseMsg').textContent = '';
+  $('purchaseModal').classList.add('open');
+  $('purchaseModal').setAttribute('aria-hidden', 'false');
+  renderPurchaseSearch();
+  renderPurchaseLines();
+  $('purchaseItemSearch').focus();
+}
+
+function closePurchaseModal() {
+  $('purchaseModal').classList.remove('open');
+  $('purchaseModal').setAttribute('aria-hidden', 'true');
+}
+
+function renderPurchaseSearch() {
+  const query = normalizeSearchTerm($('purchaseItemSearch').value);
+  const bottleOptions = products.flatMap(product => {
+    const bottle = (product.presentaciones || []).find(item => item.tipo === 'BOTELLA');
+    if (!bottle) return [];
+    const text = `${product.nombre} ${product.marca || ''} ${product.codigo || ''} botella`;
+    return normalizeSearchTerm(text).includes(query)
+        ? [{ key: `BOTELLA:${product.id}`, label: `${product.nombre} · ${Number(bottle.volumenMl)} ml · Botella completa`, type: 'BOTELLA', productId: Number(product.id), presentationId: Number(bottle.id), volumeMl: Number(bottle.volumenMl), productName: product.nombre }]
+        : [];
+  });
+  const atomizerOptions = atomizerPurchaseOptions
+      .filter(option => normalizeSearchTerm(option.label).includes(query))
+      .map(option => ({
+        key: option.tipo,
+        label: `${option.label} · ${money(option.costo)}`,
+        type: option.tipo
+      }));
+  const options = [...atomizerOptions, ...bottleOptions].slice(0, 10);
+  $('purchaseItemResults').innerHTML = options.map(option =>
+    `<button type="button" class="purchase-search-result" data-purchase-add="${escapeHtml(option.key)}">${escapeHtml(option.label)}<span>+ Agregar</span></button>`
+  ).join('') || '<p class="purchase-search-empty">No se encontraron artículos.</p>';
+  document.querySelectorAll('[data-purchase-add]').forEach(button => {
+    button.onclick = () => addPurchaseItem(button.dataset.purchaseAdd);
+  });
+}
+
+function addPurchaseItem(key) {
+  const [type, identifier] = key.split(':');
+  let line;
+  if (type === 'BOTELLA') {
+    const product = products.find(item => Number(item.id) === Number(identifier));
+    const presentation = product?.presentaciones?.find(item => item.tipo === 'BOTELLA');
+    if (!product || !presentation) {
+      toast('No se encontró la presentación de botella seleccionada');
+      return;
+    }
+    line = {
+      key, tipo: type, productoId: Number(product.id), presentacionId: Number(presentation.id),
+      nombreProducto: product.nombre, volumenMl: Number(presentation.volumenMl), cantidad: 1, costoUnitario: ''
+    };
+  } else {
+    const option = atomizerPurchaseOptions.find(item => item.tipo === type);
+    if (!option) return;
+    line = { key: type, tipo: type, nombreProducto: option.label, cantidad: 1, costoUnitario: option.costo };
+  }
+  const existing = purchaseItems.find(item => item.key === line.key);
+  if (existing) existing.cantidad++;
+  else purchaseItems.push(line);
+  $('purchaseMsg').textContent = '';
+  renderPurchaseLines();
+}
+
+function renderPurchaseLines() {
+  $('purchaseEmpty').hidden = purchaseItems.length > 0;
+  $('purchaseItems').innerHTML = purchaseItems.map((item, index) => {
+    const subtotal = Number(item.costoUnitario || 0) * item.cantidad;
+    return `<tr>
+      <td><b>${escapeHtml(item.nombreProducto)}</b>${item.tipo === 'BOTELLA' ? `<small>${item.volumenMl} ml · costo de perfume por botella</small>` : '<small>Etiqueta incluida · costo fijo</small>'}</td>
+      <td><input type="number" min="1" step="1" required value="${item.cantidad}" data-purchase-quantity="${index}" aria-label="Cantidad de ${escapeHtml(item.nombreProducto)}"></td>
+      <td>${item.tipo === 'BOTELLA'
+        ? `<input type="number" min="0.01" step="0.01" required value="${escapeHtml(item.costoUnitario)}" data-purchase-cost="${index}" aria-label="Costo unitario de ${escapeHtml(item.nombreProducto)}">`
+        : `<strong>${money(item.costoUnitario)}</strong>`}</td>
+      <td>${money(subtotal)}</td>
+      <td><button type="button" class="purchase-remove" data-purchase-remove="${index}" aria-label="Quitar ${escapeHtml(item.nombreProducto)}">×</button></td>
+    </tr>`;
+  }).join('');
+  document.querySelectorAll('[data-purchase-quantity]').forEach(input => {
+    input.addEventListener('input', () => {
+      purchaseItems[Number(input.dataset.purchaseQuantity)].cantidad = Number(input.value);
+      renderPurchaseTotals();
+    });
+  });
+  document.querySelectorAll('[data-purchase-cost]').forEach(input => {
+    input.addEventListener('input', () => {
+      purchaseItems[Number(input.dataset.purchaseCost)].costoUnitario = input.value;
+      renderPurchaseTotals();
+    });
+  });
+  document.querySelectorAll('[data-purchase-remove]').forEach(button => {
+    button.onclick = () => {
+      purchaseItems.splice(Number(button.dataset.purchaseRemove), 1);
+      renderPurchaseLines();
+    };
+  });
+  renderPurchaseTotals();
+}
+
+function purchaseShippingAllocations() {
+  const bottleLines = purchaseItems.filter(item => item.tipo === 'BOTELLA');
+  const totalBottleCount = bottleLines.reduce((sum, item) => sum + (Number(item.cantidad) || 0), 0);
+  const shipping = Math.round((Number($('purchaseShipping')?.value) || 0) * 100);
+  const perBottleCents = totalBottleCount ? Math.floor(shipping / totalBottleCount) : 0;
+  let remainingCents = totalBottleCount ? shipping % totalBottleCount : 0;
+  const allocated = new Map();
+  for (const item of bottleLines) {
+    const quantity = Number(item.cantidad) || 0;
+    const extraUnits = Math.min(remainingCents, quantity);
+    allocated.set(item.key, (perBottleCents * quantity + extraUnits) / 100);
+    remainingCents -= extraUnits;
+  }
+  return { totalBottleCount, allocated };
+}
+
+function renderPurchaseTotals() {
+  if (!$('purchaseTotals')) return;
+  const { totalBottleCount, allocated } = purchaseShippingAllocations();
+  let subtotal = 0;
+  let bottleCost = 0;
+  for (const item of purchaseItems) {
+    const lineCost = (Number(item.costoUnitario) || 0) * (Number(item.cantidad) || 0) +
+        (allocated.get(item.key) || 0);
+    subtotal += lineCost;
+    if (item.tipo === 'BOTELLA') bottleCost += (Number(item.costoUnitario) || 0) * (Number(item.cantidad) || 0);
+  }
+  const shipping = Number($('purchaseShipping')?.value) || 0;
+  const total = subtotal + shipping - [...allocated.values()].reduce((sum, value) => sum + value, 0);
+  const freightPerBottle = totalBottleCount ? shipping / totalBottleCount : 0;
+  $('purchaseTotals').innerHTML = `
+    <div><span>Botellas completas</span><strong>${totalBottleCount}</strong></div>
+    <div><span>Envío total · ${totalBottleCount ? `${money(freightPerBottle)} por botella` : 'sin botellas para distribuir'}</span><strong>${money(shipping)}</strong></div>
+    <div><span>Perfumes y frascos</span><strong>${money(bottleCost + purchaseItems.filter(item => item.tipo !== 'BOTELLA').reduce((sum, item) => sum + Number(item.costoUnitario) * Number(item.cantidad || 0), 0))}</strong></div>
+    <div class="purchase-grand-total"><span>Total del pedido</span><strong>${money(total)}</strong></div>`;
+}
+
+async function submitPurchaseOrder(event) {
+  event.preventDefault();
+  $('purchaseMsg').textContent = '';
+  if (!purchaseItems.length) {
+    $('purchaseMsg').textContent = 'Agrega al menos un perfume o frasco al pedido.';
+    return;
+  }
+  const { totalBottleCount } = purchaseShippingAllocations();
+  const shipping = Number($('purchaseShipping').value);
+  if (!Number.isFinite(shipping) || shipping < 0 || !Number.isInteger(Math.round(shipping * 100))) {
+    $('purchaseMsg').textContent = 'Ingresa un costo de envío válido.';
+    return;
+  }
+  if (shipping > 0 && totalBottleCount === 0) {
+    $('purchaseMsg').textContent = 'Agrega al menos una botella completa para distribuir el costo de envío.';
+    return;
+  }
+  for (const item of purchaseItems) {
+    if (!Number.isInteger(Number(item.cantidad)) || Number(item.cantidad) < 1) {
+      $('purchaseMsg').textContent = `La cantidad de ${item.nombreProducto} debe ser un entero positivo.`;
+      return;
+    }
+    if (item.tipo === 'BOTELLA' && (item.costoUnitario === '' || !Number.isFinite(Number(item.costoUnitario)) || Number(item.costoUnitario) < 0)) {
+      $('purchaseMsg').textContent = `Ingresa el costo unitario de la botella ${item.nombreProducto}.`;
+      return;
+    }
+  }
+
+  const button = $('savePurchase');
+  button.disabled = true;
+  try {
+    const body = {
+      costoEnvio: Number(shipping.toFixed(2)),
+      observacion: $('purchaseObservation').value.trim() || null,
+      items: purchaseItems.map(item => ({
+        tipo: item.tipo,
+        ...(item.tipo === 'BOTELLA' ? {
+          productoId: item.productoId,
+          presentacionId: item.presentacionId,
+          nombreProducto: item.nombreProducto,
+          volumenMl: item.volumenMl,
+          costoUnitario: Number(Number(item.costoUnitario).toFixed(2))
+        } : {}),
+        cantidad: Number(item.cantidad)
+      }))
+    };
+    const order = await req('/api/inventario/pedidos', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+    closePurchaseModal();
+    purchaseItems = [];
+    await loadInventory();
+    if (!$('reportes').hidden) await loadPurchaseReports();
+    toast(`Pedido #${order.id} recibido; inventario y costos registrados`);
+  } catch (error) {
+    $('purchaseMsg').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderPurchaseReports(purchaseOrders) {
+  const rows = purchaseOrders || [];
+  const total = rows.reduce((sum, order) => sum + Number(order.totalCosto || 0), 0);
+  const shipping = rows.reduce((sum, order) => sum + Number(order.costoEnvio || 0), 0);
+  const bottleCount = rows.reduce((sum, order) => sum + (order.items || [])
+      .filter(item => item.tipo === 'BOTELLA')
+      .reduce((count, item) => count + Number(item.cantidad || 0), 0), 0);
+  $('purchaseReportStats').innerHTML = `
+    <article class="purchase-report-stat"><small>Pedidos recientes</small><strong>${rows.length}</strong></article>
+    <article class="purchase-report-stat"><small>Inversión registrada</small><strong>${money(total)}</strong></article>
+    <article class="purchase-report-stat"><small>Envío acumulado</small><strong>${money(shipping)}</strong></article>
+    <article class="purchase-report-stat"><small>Botellas completas</small><strong>${bottleCount}</strong></article>`;
+  $('purchaseReportRows').innerHTML = rows.map(order => {
+    const details = (order.items || []).map(item => {
+      const freightPerBottle = item.tipo === 'BOTELLA' && Number(item.cantidad) > 0
+          ? Number(item.costoEnvioAsignado) / Number(item.cantidad) : 0;
+      const costText = item.tipo === 'BOTELLA'
+          ? `${money(item.costoUnitario)} c/u + ${money(freightPerBottle)} envío/botella`
+          : `${money(item.costoUnitario)} c/u`;
+      const decantCosts = item.costoEstimadoDecant5 == null ? '' :
+          `<small>Costo estimado decant 5 ml: ${money(item.costoEstimadoDecant5)} · 10 ml: ${money(item.costoEstimadoDecant10)}</small>`;
+      return `<div class="purchase-report-line"><b>${escapeHtml(item.nombreProducto)}</b><span>${Number(item.cantidad)} unid. · ${costText} · subtotal ${money(item.costoTotal)}</span>${decantCosts}</div>`;
+    }).join('');
+    const date = order.fechaPedido
+        ? new Date(order.fechaPedido).toLocaleString('es-PE')
+        : 'Fecha no disponible';
+    return `<tr><td><b>Pedido #${Number(order.id)}</b><br><small>${escapeHtml(date)}</small>${order.observacion ? `<small>${escapeHtml(order.observacion)}</small>` : ''}</td><td>${details || 'Sin detalle'}</td><td>${money(order.costoEnvio)}</td><td><strong>${money(order.totalCosto)}</strong></td></tr>`;
+  }).join('') || '<tr><td colspan="4">No hay pedidos de compra registrados.</td></tr>';
+}
+
+async function loadPurchaseReports() {
+  try {
+    renderPurchaseReports(await req('/api/inventario/pedidos'));
+  } catch (error) {
+    $('purchaseReportRows').innerHTML = `<tr><td colspan="4">No se pudieron cargar los costos: ${escapeHtml(error.message)}</td></tr>`;
+  }
+}
+
+$('openPurchaseModal').onclick = openPurchaseModal;
+$('reloadPurchaseReports').onclick = loadPurchaseReports;
+
 function openInventoryModal(id) {
   const product = products.find(item => Number(item.id) === Number(id));
   if (!product) {
@@ -1044,6 +1354,7 @@ function openInventoryModal(id) {
   const hasDecants = Boolean(decant10 || decant5);
   const bottleMl = Number(bottle?.volumenMl || 0);
 
+  $('inventoryModal').querySelector('h2').textContent = 'Editar inventario';
   $('inventoryProductId').value = product.id;
   $('inventoryProductInfo').innerHTML = `
     ${product.imagenUrl
@@ -2051,6 +2362,7 @@ $('reloadAlerts').onclick =
 // ======================================================
 
 async function loadReports() {
+  loadPurchaseReports();
 
   try {
 

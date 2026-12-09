@@ -2,6 +2,7 @@ package com.myf.inventory.controller;
 
 import com.myf.inventory.dto.*;
 import com.myf.inventory.service.InventarioService;
+import com.myf.inventory.service.PedidoCompraService;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.info.Info;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -25,12 +27,47 @@ import java.util.Map;
         description = "Token JWT obtenido en el servicio de autenticación.")
 public class InventarioController {
     private final InventarioService service;
-    public InventarioController(InventarioService service) { this.service = service; }
+    private final PedidoCompraService pedidoCompraService;
+    public InventarioController(InventarioService service, PedidoCompraService pedidoCompraService) {
+        this.service = service;
+        this.pedidoCompraService = pedidoCompraService;
+    }
 
     @GetMapping
     @Operation(summary = "Consultar inventario", description = "Devuelve las existencias detalladas para administración.",
             security = @SecurityRequirement(name = "bearerAuth"))
     public Object listar() { return service.listar(); }
+
+    @GetMapping("/atomizadores")
+    @Operation(summary = "Consultar stock de atomizadores", description = "Devuelve existencias de frascos de 5 ml y 10 ml.")
+    public ResponseEntity<List<StockAtomizadorDto>> atomizadores() {
+        return ResponseEntity.ok(pedidoCompraService.listarAtomizadores());
+    }
+
+    @GetMapping("/pedidos")
+    @Operation(summary = "Consultar pedidos de compra", description = "Devuelve el historial reciente y sus costos.")
+    public ResponseEntity<List<PedidoCompraResponse>> pedidos() {
+        return ResponseEntity.ok(pedidoCompraService.listarPedidos());
+    }
+
+    @PostMapping("/pedidos")
+    @Operation(summary = "Registrar y recibir un pedido de compra")
+    public ResponseEntity<?> registrarPedido(
+            @Valid @RequestBody PedidoCompraRequest request,
+            @RequestHeader("X-User-Id") Long usuarioId) {
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED).body(pedidoCompraService.registrar(request, usuarioId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/publico/disponibilidad")
+    @Operation(summary = "Consultar disponibilidad de catálogo",
+            description = "Devuelve únicamente cantidades de stock necesarias para mostrar presentaciones disponibles.")
+    public ResponseEntity<List<DisponibilidadPublicaDto>> disponibilidadPublica() {
+        return ResponseEntity.ok(service.disponibilidadPublica());
+    }
 
     @GetMapping("/movimientos")
     @Operation(summary = "Consultar movimientos de inventario", description = "Lista los últimos movimientos o filtra por producto.",

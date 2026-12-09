@@ -48,6 +48,61 @@ BEGIN
  CREATE INDEX IX_Movimiento_Producto_Fecha ON dbo.MovimientoInventario(ProductoId,FechaMovimiento DESC);
  CREATE INDEX IX_Movimiento_ReferenciaVenta ON dbo.MovimientoInventario(ReferenciaVentaId);
 END;
+CREATE TABLE dbo.StockAtomizador(
+ Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_StockAtomizador PRIMARY KEY,
+ Tipo NVARCHAR(20) NOT NULL CONSTRAINT UQ_StockAtomizador_Tipo UNIQUE,
+ Cantidad INT NOT NULL CONSTRAINT DF_StockAtomizador_Cantidad DEFAULT 0,
+ Version BIGINT NOT NULL CONSTRAINT DF_StockAtomizador_Version DEFAULT 0,
+ CONSTRAINT CK_StockAtomizador_Tipo CHECK(Tipo IN(N'FRASCO_5ML',N'FRASCO_10ML')),
+ CONSTRAINT CK_StockAtomizador_Cantidad CHECK(Cantidad>=0)
+);
+CREATE TABLE dbo.PedidoCompra(
+ Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PedidoCompra PRIMARY KEY,
+ FechaPedido DATETIME2 NOT NULL CONSTRAINT DF_PedidoCompra_Fecha DEFAULT SYSDATETIME(),
+ CostoEnvio DECIMAL(12,2) NOT NULL,
+ TotalCosto DECIMAL(14,2) NOT NULL,
+ MermaPorcentaje DECIMAL(5,2) NOT NULL CONSTRAINT DF_PedidoCompra_Merma DEFAULT 5.00,
+ Observacion NVARCHAR(1000) NULL,
+ UsuarioId BIGINT NULL,
+ CONSTRAINT CK_PedidoCompra_CostoEnvio CHECK(CostoEnvio>=0),
+ CONSTRAINT CK_PedidoCompra_Total CHECK(TotalCosto>=0)
+);
+CREATE TABLE dbo.DetallePedidoCompra(
+ Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DetallePedidoCompra PRIMARY KEY,
+ PedidoCompraId BIGINT NOT NULL,
+ Tipo NVARCHAR(20) NOT NULL,
+ ProductoId BIGINT NULL,
+ NombreProducto NVARCHAR(160) NOT NULL,
+ PresentacionId BIGINT NULL,
+ VolumenMl DECIMAL(8,2) NULL,
+ Cantidad INT NOT NULL,
+ CostoUnitario DECIMAL(12,2) NOT NULL,
+ CostoEnvioAsignado DECIMAL(12,2) NOT NULL CONSTRAINT DF_DetallePedidoCompra_Envio DEFAULT 0,
+ CostoTotal DECIMAL(14,2) NOT NULL,
+ CONSTRAINT FK_DetallePedidoCompra_Pedido FOREIGN KEY(PedidoCompraId) REFERENCES dbo.PedidoCompra(Id),
+ CONSTRAINT CK_DetallePedidoCompra_Tipo CHECK(Tipo IN(N'BOTELLA',N'FRASCO_5ML',N'FRASCO_10ML')),
+ CONSTRAINT CK_DetallePedidoCompra_Cantidad CHECK(Cantidad>0),
+ CONSTRAINT CK_DetallePedidoCompra_Costos CHECK(CostoUnitario>=0 AND CostoEnvioAsignado>=0 AND CostoTotal>=0)
+);
+CREATE INDEX IX_DetallePedidoCompra_Pedido ON dbo.DetallePedidoCompra(PedidoCompraId);
+CREATE INDEX IX_DetallePedidoCompra_Producto ON dbo.DetallePedidoCompra(ProductoId);
+CREATE TABLE dbo.MovimientoAtomizador(
+ Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_MovimientoAtomizador PRIMARY KEY,
+ Tipo NVARCHAR(20) NOT NULL,
+ TipoMovimiento NVARCHAR(30) NOT NULL,
+ Cantidad INT NOT NULL,
+ CostoUnitario DECIMAL(12,2) NOT NULL,
+ PedidoCompraId BIGINT NULL,
+ UsuarioId BIGINT NULL,
+ Motivo NVARCHAR(1000) NOT NULL,
+ FechaMovimiento DATETIME2 NOT NULL CONSTRAINT DF_MovimientoAtomizador_Fecha DEFAULT SYSDATETIME(),
+ CONSTRAINT FK_MovimientoAtomizador_Pedido FOREIGN KEY(PedidoCompraId) REFERENCES dbo.PedidoCompra(Id),
+ CONSTRAINT CK_MovimientoAtomizador_Tipo CHECK(Tipo IN(N'FRASCO_5ML',N'FRASCO_10ML')),
+ CONSTRAINT CK_MovimientoAtomizador_Movimiento CHECK(TipoMovimiento IN(N'ENTRADA_PEDIDO',N'CONSUMO_PREPARACION')),
+ CONSTRAINT CK_MovimientoAtomizador_Cantidad CHECK(Cantidad>0),
+ CONSTRAINT CK_MovimientoAtomizador_Costo CHECK(CostoUnitario>=0)
+);
+CREATE INDEX IX_MovimientoAtomizador_Tipo_Fecha ON dbo.MovimientoAtomizador(Tipo,FechaMovimiento DESC);
 GO
 
 

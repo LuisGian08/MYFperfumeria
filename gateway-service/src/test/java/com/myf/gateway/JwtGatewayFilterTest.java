@@ -106,13 +106,27 @@ class JwtGatewayFilterTest {
         JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
         ServerWebExchange catalog = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/productos/1002").build());
+        ServerWebExchange availability = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/inventario/publico/disponibilidad").build());
+        ServerWebExchange inventoryAdmin = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/inventario").build());
         ServerWebExchange checkout = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/api/ventas/checkout").build());
         AtomicReference<ServerWebExchange> forwardedCatalog = new AtomicReference<>();
+        AtomicReference<ServerWebExchange> forwardedAvailability = new AtomicReference<>();
+        AtomicReference<ServerWebExchange> forwardedInventoryAdmin = new AtomicReference<>();
         AtomicReference<ServerWebExchange> forwardedCheckout = new AtomicReference<>();
 
         filter.filter(catalog, next -> {
             forwardedCatalog.set(next);
+            return reactor.core.publisher.Mono.empty();
+        }).block();
+        filter.filter(availability, next -> {
+            forwardedAvailability.set(next);
+            return reactor.core.publisher.Mono.empty();
+        }).block();
+        filter.filter(inventoryAdmin, next -> {
+            forwardedInventoryAdmin.set(next);
             return reactor.core.publisher.Mono.empty();
         }).block();
         filter.filter(checkout, next -> {
@@ -121,6 +135,9 @@ class JwtGatewayFilterTest {
         }).block();
 
         assertThat(forwardedCatalog.get()).isNotNull();
+        assertThat(forwardedAvailability.get()).isNotNull();
+        assertThat(forwardedInventoryAdmin.get()).isNull();
+        assertThat(inventoryAdmin.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
         assertThat(forwardedCheckout.get()).isNull();
         assertThat(checkout.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
     }

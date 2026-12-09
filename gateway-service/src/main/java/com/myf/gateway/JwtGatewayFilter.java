@@ -30,6 +30,9 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         if(PUBLIC_PATHS.stream().anyMatch(path::startsWith)) return chain.filter(exchange);
         boolean publicProduct = path.equals("/api/productos") || path.matches("/api/productos/\\d+");
         if(HttpMethod.GET.equals(method)&&publicProduct) return chain.filter(exchange);
+        boolean publicInventoryAvailability = HttpMethod.GET.equals(method)
+                && path.equals("/api/inventario/publico/disponibilidad");
+        if(publicInventoryAvailability) return chain.filter(exchange);
         boolean clientOrders=HttpMethod.GET.equals(method)&&path.equals("/api/ventas/mis-pedidos");
         boolean clientCheckout=HttpMethod.POST.equals(method)&&path.equals("/api/ventas/checkout");
         boolean clientOrderUpload=HttpMethod.POST.equals(method)&&path.matches("/api/ventas/\\d+/comprobante");

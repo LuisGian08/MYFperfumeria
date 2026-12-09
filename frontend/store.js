@@ -25,10 +25,12 @@ function assetUrl(path) {
 }
 
 let products = [],
+    allProducts = [],
     filtered = [],
     currentProduct = null,
     selectedPresentation = null,
     detailQty = 1;
+let inventoryByProduct = new Map();
 
 let cart = JSON.parse(localStorage.getItem('myf_cart') || '[]');
 
@@ -187,9 +189,16 @@ async function loadCatalog() {
 
   try {
 
-    const ps = await get('/api/productos');
+    const [ps, inventory] = await Promise.all([
+      get('/api/productos'),
+      get('/api/inventario/publico/disponibilidad')
+    ]);
 
-    products = ps || [];
+    inventoryByProduct = new Map(
+        (inventory || []).map(item => [Number(item.productoId), item])
+    );
+    allProducts = ps || [];
+    products = allProducts.filter(hasAvailablePresentation);
     renderFeaturedProduct();
 
     buildCatalogFilters();
@@ -203,7 +212,7 @@ async function loadCatalog() {
                 <b>No se pudo cargar el catálogo.</b><br>
                 ${esc(e.message)}<br>
                 <small>
-                    Verifica que Gateway (8080) y Product Service estén encendidos.
+                    Verifica que Gateway (8080), Product Service e Inventory Service estén encendidos.
                 </small>
             </div>
         `;
@@ -254,18 +263,46 @@ function buildCatalogFilters() {
 
 
 function availability(p, pr) {
+  const stock = inventoryByProduct.get(Number(p.id));
+  if (!stock) {
+    return { ok: false, qty: 0, label: 'Agotado', level: 'out' };
+  }
+
+  let qty = 0;
+  if (pr.tipo === 'BOTELLA') {
+    qty = Number(stock.stockActual || 0);
+  } else {
+    const unitMl = Number(pr.volumenMl || 0);
+    const preparedQty = pr.tipo === 'DECANT_10ML'
+        ? Number(stock.stockDecant10 || 0)
+        : pr.tipo === 'DECANT_5ML'
+            ? Number(stock.stockDecant5 || 0)
+            : 0;
+    const bottleMl = Number(
+        (p.presentaciones || []).find(item => item.tipo === 'BOTELLA')?.volumenMl || 0
+    );
+    const availableMl = Number(stock.volumenDecantMl || 0) +
+        Number(stock.stockActual || 0) * bottleMl;
+    qty = unitMl > 0 ? preparedQty + Math.floor(availableMl / unitMl) : 0;
+  }
+
+  qty = Math.max(0, qty);
   return {
-    ok: true,
-    qty: Number.POSITIVE_INFINITY,
-    label: 'Stock confirmado al finalizar el pedido',
-    level: 'ok'
+    ok: qty > 0,
+    qty,
+    label: qty > 0 ? `${qty} disponible(s)` : 'Agotado',
+    level: qty > 0 ? (qty === 1 ? 'low' : 'ok') : 'out'
   };
 }
 
-function productState() {
+function hasAvailablePresentation(p) {
+  return (p.presentaciones || []).some(pr => availability(p, pr).ok);
+}
+
+function productState(p) {
   return {
-    label: 'Consultar stock al comprar',
-    level: 'ok'
+    label: hasAvailablePresentation(p) ? 'Disponible' : 'Agotado',
+    level: hasAvailablePresentation(p) ? 'ok' : 'out'
   };
 }
 
@@ -592,11 +629,11 @@ function renderProductDetail() {
               selectedPresentation
           );
 
-      detailQty =
-          Math.min(
-              a.qty,
-              detailQty + 1
-          );
+      if (detailQty >= a.qty) {
+        toast(`Stock disponible: ${a.qty} unidad(es) de esta presentación.`);
+        return;
+      }
+      detailQty++;
     }
 
     renderProductDetail();
@@ -623,6 +660,10 @@ function addToCart(p, pr, qty) {
 
   const av =
       availability(p, pr);
+  if (!av.ok) {
+    toast('Esta presentación está agotada.');
+    return;
+  }
 
   const existing =
       cart.find(
@@ -720,7 +761,16 @@ function renderCart() {
   } else {
 
     $('cartItems').innerHTML =
-        cart.map((x, i) => `
+        cart.map((x, i) => {
+          const product = allProducts.find(item => Number(item.id) === Number(x.productoId));
+          const presentation = product?.presentaciones?.find(item =>
+            Number(item.id) === Number(x.presentacionId)
+          );
+          const available = product && presentation
+              ? availability(product, presentation)
+              : { qty: 0 };
+          const exceedsStock = x.cantidad > available.qty;
+          return `
 
                 <div class="cart-row">
 
@@ -750,6 +800,7 @@ function renderCart() {
                             ·
                             ${money(x.precio)}
                         </small>
+                        ${exceedsStock ? `<small class="cart-stock-warning">Stock actual: ${available.qty} disponible(s); ajusta la cantidad.</small>` : ''}
 
                         <div class="qty">
 
@@ -761,7 +812,7 @@ function renderCart() {
                                 ${x.cantidad}
                             </span>
 
-                            <button data-plus="${i}">
+                            <button data-plus="${i}" ${x.cantidad >= available.qty ? 'disabled' : ''}>
                                 +
                             </button>
 
@@ -785,7 +836,8 @@ function renderCart() {
 
                 </div>
 
-            `).join('');
+            `;
+        }).join('');
   }
 
 
@@ -857,7 +909,7 @@ function changeQty(i, d) {
       cart[i];
 
   const p =
-      products.find(
+      allProducts.find(
           p =>
               Number(p.id) ===
               Number(x.productoId)
@@ -874,6 +926,16 @@ function changeQty(i, d) {
 
   const max =
       availability(p, pr).qty;
+
+  if (d > 0 && max === 0) {
+    toast('Esta presentación está agotada.');
+    return;
+  }
+
+  if (d > 0 && x.cantidad >= max) {
+    toast(`Stock disponible: ${max} unidad(es) de esta presentación.`);
+    return;
+  }
 
   x.cantidad =
       Math.max(
@@ -1688,6 +1750,9 @@ if (checkoutForm) checkoutForm.onsubmit = async e => {
 
         $('checkoutMsg').textContent =
             err.message;
+          if (/stock|volumen insuficiente/i.test(err.message)) {
+              await loadCatalog();
+          }
 
     } finally {
 

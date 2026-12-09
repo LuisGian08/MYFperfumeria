@@ -3,13 +3,17 @@ package com.myf.inventory.service;
 import com.myf.inventory.config.RabbitConfig;
 import com.myf.inventory.dto.AjusteGeneralRequest;
 import com.myf.inventory.dto.AbrirBotellaRequest;
+import com.myf.inventory.dto.DisponibilidadPublicaDto;
 import com.myf.inventory.dto.MovimientoDecantRequest;
 import com.myf.inventory.dto.StockDecantRequest;
 import com.myf.inventory.dto.VentaDecantRequest;
 import com.myf.inventory.entity.Inventario;
 import com.myf.inventory.entity.MovimientoInventario;
+import com.myf.inventory.entity.StockAtomizador;
 import com.myf.inventory.repository.InventarioRepository;
 import com.myf.inventory.repository.MovimientoRepository;
+import com.myf.inventory.repository.MovimientoAtomizadorRepository;
+import com.myf.inventory.repository.StockAtomizadorRepository;
 import com.myf.inventory.event.StockLowEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Optional;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,6 +39,10 @@ class InventarioServiceTest {
     @Mock
     private MovimientoRepository movimientoRepository;
     @Mock
+    private StockAtomizadorRepository stockAtomizadorRepository;
+    @Mock
+    private MovimientoAtomizadorRepository movimientoAtomizadorRepository;
+    @Mock
     private RabbitTemplate rabbitTemplate;
     @Mock
     private JsonMapper jsonMapper;
@@ -42,7 +51,19 @@ class InventarioServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InventarioService(inventarioRepository, movimientoRepository, rabbitTemplate, jsonMapper);
+        service = new InventarioService(inventarioRepository, movimientoRepository, stockAtomizadorRepository,
+                movimientoAtomizadorRepository, rabbitTemplate, jsonMapper);
+    }
+
+    @Test
+    void disponibilidadPublicaDevuelveSoloCantidadesDeStock() {
+        Inventario inventario = inventario(3, 25);
+        inventario.setStockDecant10(2);
+        inventario.setStockDecant5(1);
+        when(inventarioRepository.findAll()).thenReturn(List.of(inventario));
+
+        assertThat(service.disponibilidadPublica())
+                .containsExactly(new DisponibilidadPublicaDto(7L, 3, 2, 1, 25));
     }
 
     @Test
@@ -113,7 +134,11 @@ class InventarioServiceTest {
     void ventaDecantAbreUnaBotellaYUsaSoloElVolumenNecesario() throws Exception {
         when(jsonMapper.writeValueAsString(any())).thenReturn("{}");
         when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        StockAtomizador atomizador = atomizador("FRASCO_10ML", 1);
+        when(stockAtomizadorRepository.findByTipo("FRASCO_10ML")).thenReturn(Optional.of(atomizador));
+        when(stockAtomizadorRepository.save(any(StockAtomizador.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoAtomizadorRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         Inventario inventario = inventario(3, 4);
         when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
 
@@ -122,6 +147,7 @@ class InventarioServiceTest {
 
         assertThat(resultado.getStockActual()).isEqualTo(2);
         assertThat(resultado.getVolumenDecantMl()).isEqualTo(94);
+        assertThat(atomizador.getCantidad()).isZero();
         ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
         verify(movimientoRepository, times(3)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(MovimientoInventario::getTipoMovimiento)
@@ -135,7 +161,11 @@ class InventarioServiceTest {
     void ventaDecantAbreVariasBotellasSoloSiSeNecesitan() throws Exception {
         when(jsonMapper.writeValueAsString(any())).thenReturn("{}");
         when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        StockAtomizador atomizador = atomizador("FRASCO_10ML", 22);
+        when(stockAtomizadorRepository.findByTipo("FRASCO_10ML")).thenReturn(Optional.of(atomizador));
+        when(stockAtomizadorRepository.save(any(StockAtomizador.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoAtomizadorRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         Inventario inventario = inventario(5, 0);
         when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
 
@@ -144,6 +174,7 @@ class InventarioServiceTest {
 
         assertThat(resultado.getStockActual()).isEqualTo(2);
         assertThat(resultado.getVolumenDecantMl()).isEqualTo(80);
+        assertThat(atomizador.getCantidad()).isZero();
         ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
         verify(movimientoRepository, times(3)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad)
@@ -154,9 +185,13 @@ class InventarioServiceTest {
     void ventaDecantConsumeStockPreparadoAntesDeUsarMililitrosLibres() {
         Inventario inventario = inventario(0, 10);
         inventario.setStockDecant10(1);
+        StockAtomizador atomizador = atomizador("FRASCO_10ML", 1);
         when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
         when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stockAtomizadorRepository.findByTipo("FRASCO_10ML")).thenReturn(Optional.of(atomizador));
+        when(stockAtomizadorRepository.save(any(StockAtomizador.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(movimientoAtomizadorRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Inventario resultado = service.salidaDecantVenta(7L,
                 new VentaDecantRequest(20, 100, "Venta V-104", 3L, 104L, 12L, null, 2, "DECANT_10ML"));
@@ -164,6 +199,7 @@ class InventarioServiceTest {
         assertThat(resultado.getStockDecant10()).isZero();
         assertThat(resultado.getVolumenDecantMl()).isZero();
         assertThat(resultado.getStockActual()).isZero();
+        assertThat(atomizador.getCantidad()).isZero();
         ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
         verify(movimientoRepository, times(2)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(MovimientoInventario::getUnidad).containsExactly("UND", "ML");
@@ -171,10 +207,32 @@ class InventarioServiceTest {
     }
 
     @Test
+    void ventaDecantRechazaSiNoHayAtomizadoresParaPrepararLaParteSinStockPrevio() {
+        Inventario inventario = inventario(1, 20);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+        when(stockAtomizadorRepository.findByTipo("FRASCO_10ML")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.salidaDecantVenta(7L,
+        new VentaDecantRequest(10, 100, "Venta", 3L, 105L, 12L, null, 1, "DECANT_10ML")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("No hay frascos atomizadores disponibles");
+
+        assertThat(inventario.getStockActual()).isEqualTo(1);
+        assertThat(inventario.getVolumenDecantMl()).isEqualTo(20);
+        verify(inventarioRepository, never()).save(any(Inventario.class));
+        verifyNoInteractions(movimientoRepository, movimientoAtomizadorRepository);
+    }
+
+    @Test
     void prepararDecantsRestaMililitrosLibresYRegistraAmbosMovimientos() {
         Inventario inventario = inventario(0, 50);
+        StockAtomizador stockAtomizador = new StockAtomizador();
+        stockAtomizador.setTipo("FRASCO_5ML");
+        stockAtomizador.setCantidad(3);
         when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
         when(inventarioRepository.save(any(Inventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stockAtomizadorRepository.findByTipo("FRASCO_5ML")).thenReturn(Optional.of(stockAtomizador));
+        when(stockAtomizadorRepository.save(any(StockAtomizador.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(movimientoRepository.save(any(MovimientoInventario.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Inventario resultado = service.ingresarStockDecant(7L,
@@ -182,11 +240,37 @@ class InventarioServiceTest {
 
         assertThat(resultado.getStockDecant5()).isEqualTo(3);
         assertThat(resultado.getVolumenDecantMl()).isEqualTo(35);
+        assertThat(stockAtomizador.getCantidad()).isZero();
         ArgumentCaptor<MovimientoInventario> captor = ArgumentCaptor.forClass(MovimientoInventario.class);
         verify(movimientoRepository, times(2)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(MovimientoInventario::getTipoMovimiento)
                 .containsExactly("AJUSTENEGATIVO", "AJUSTEPOSITIVO");
         assertThat(captor.getAllValues()).extracting(MovimientoInventario::getCantidad).containsExactly(15, 3);
+        verify(movimientoAtomizadorRepository).save(argThat(m ->
+                m.getTipo().equals("FRASCO_5ML") &&
+                        m.getTipoMovimiento().equals("CONSUMO_PREPARACION") &&
+                        m.getCantidad() == 3));
+    }
+
+    @Test
+    void prepararDecantsRechazaSiNoHaySuficientesFrascosSinModificarInventario() {
+        Inventario inventario = inventario(0, 50);
+        StockAtomizador stockAtomizador = new StockAtomizador();
+        stockAtomizador.setTipo("FRASCO_10ML");
+        stockAtomizador.setCantidad(1);
+        when(inventarioRepository.findByProductoId(7L)).thenReturn(Optional.of(inventario));
+        when(stockAtomizadorRepository.findByTipo("FRASCO_10ML")).thenReturn(Optional.of(stockAtomizador));
+
+        assertThatThrownBy(() -> service.ingresarStockDecant(7L,
+                new StockDecantRequest(2, "DECANT_10ML", 13L, "Preparación", 3L, null, null, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("hay 1 disponible(s) y se necesitan 2");
+
+        assertThat(inventario.getVolumenDecantMl()).isEqualTo(50);
+        assertThat(inventario.getStockDecant10()).isZero();
+        assertThat(stockAtomizador.getCantidad()).isEqualTo(1);
+        verify(inventarioRepository, never()).save(any(Inventario.class));
+        verifyNoInteractions(movimientoRepository, movimientoAtomizadorRepository);
     }
 
     @Test
@@ -247,6 +331,13 @@ class InventarioServiceTest {
         inventario.setStockActual(botellas);
         inventario.setVolumenDecantMl(mililitros);
         return inventario;
+    }
+
+    private StockAtomizador atomizador(String tipo, int cantidad) {
+        StockAtomizador atomizador = new StockAtomizador();
+        atomizador.setTipo(tipo);
+        atomizador.setCantidad(cantidad);
+        return atomizador;
     }
 }
 

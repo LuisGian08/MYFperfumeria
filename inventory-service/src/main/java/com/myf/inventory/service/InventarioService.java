@@ -18,9 +18,20 @@ import java.util.List;
 @Service
 public class InventarioService {
     private static final Logger log=LoggerFactory.getLogger(InventarioService.class);
-    private final InventarioRepository repo; private final MovimientoRepository movs; private final RabbitTemplate rabbit; private final JsonMapper json;
-    public InventarioService(InventarioRepository repo,MovimientoRepository movs,RabbitTemplate rabbit,JsonMapper json){this.repo=repo;this.movs=movs;this.rabbit=rabbit;this.json=json;}
+    private final InventarioRepository repo; private final MovimientoRepository movs; private final StockAtomizadorRepository atomizadores;
+    private final MovimientoAtomizadorRepository movimientosAtomizador; private final RabbitTemplate rabbit; private final JsonMapper json;
+    public InventarioService(InventarioRepository repo,MovimientoRepository movs,StockAtomizadorRepository atomizadores,
+                             MovimientoAtomizadorRepository movimientosAtomizador,RabbitTemplate rabbit,JsonMapper json){
+        this.repo=repo;this.movs=movs;this.atomizadores=atomizadores;this.movimientosAtomizador=movimientosAtomizador;
+        this.rabbit=rabbit;this.json=json;
+    }
     public List<Inventario> listar(){return repo.findAll();}
+    public List<DisponibilidadPublicaDto> disponibilidadPublica(){
+        return repo.findAll().stream()
+                .map(i -> new DisponibilidadPublicaDto(i.getProductoId(), i.getStockActual(),
+                        i.getStockDecant10(), i.getStockDecant5(), i.getVolumenDecantMl()))
+                .toList();
+    }
     public List<MovimientoInventario> movimientos(){return movs.findTop100ByOrderByFechaMovimientoDesc();}
     public List<MovimientoInventario> movimientos(Long productoId){return movs.findByProductoIdOrderByFechaMovimientoDesc(productoId);}
     public Inventario obtener(Long productoId){return repo.findByProductoId(productoId).orElseThrow(()->new IllegalArgumentException("Inventario no configurado para el producto"));}
@@ -57,12 +68,23 @@ public class InventarioService {
             abrir=Math.toIntExact(((long)faltante+r.botellaMl()-1)/r.botellaMl());
             if(i.getStockActual()<abrir)throw new IllegalArgumentException("Volumen insuficiente y no hay botellas selladas suficientes para abrir");
             volumenAbierto=Math.multiplyExact(abrir,r.botellaMl());
-            int nuevoVolumen=Math.addExact(i.getVolumenDecantMl(),volumenAbierto);
-            i.setStockActual(i.getStockActual()-abrir);
-            i.setVolumenDecantMl(nuevoVolumen);
+        }
+        String tipoAtomizador="DECANT_10ML".equals(r.tipoPresentacion())
+                ?InventoryCostRules.FRASCO_10ML:InventoryCostRules.FRASCO_5ML;
+        StockAtomizador atomizador=null;
+        if(toPrepare>0){
+            atomizador=atomizadores.findByTipo(tipoAtomizador).orElseThrow(
+                    ()->new IllegalArgumentException("No hay frascos atomizadores disponibles para preparar esos decants"));
+            if(atomizador.getCantidad()<toPrepare)throw new IllegalArgumentException(
+                    "Frascos atomizadores insuficientes: hay "+atomizador.getCantidad()+
+                            " disponible(s) y se necesitan "+toPrepare);
         }
         String motivo=r.motivo()==null||r.motivo().isBlank()?"Venta de decant":r.motivo();
         BottleOpenedEvent openedEvent=null;
+        if(abrir>0){
+            i.setStockActual(i.getStockActual()-abrir);
+            i.setVolumenDecantMl(Math.addExact(i.getVolumenDecantMl(),volumenAbierto));
+        }
         setDecantStock(i,r.tipoPresentacion(),stockDecants-fromPreparedStock);
         if(fromPreparedStock>0)movimiento(id,"SALIDAVENTA",fromPreparedStock,"UND",motivo,r.usuarioId(),r.referenciaVentaId(),r.presentacionId(),r.costoUnitario());
         if(abrir>0){
@@ -77,6 +99,18 @@ public class InventarioService {
             movimiento(id,"SALIDAVENTA",millilitersFromFreeStock,"ML",motivo,r.usuarioId(),r.referenciaVentaId(),r.presentacionId(),r.costoUnitario());
         }
         i=repo.save(i);
+        if(atomizador!=null){
+            atomizador.setCantidad(atomizador.getCantidad()-toPrepare);
+            atomizadores.save(atomizador);
+            MovimientoAtomizador movimientoAtomizador=new MovimientoAtomizador();
+            movimientoAtomizador.setTipo(tipoAtomizador);
+            movimientoAtomizador.setTipoMovimiento("CONSUMO_PREPARACION");
+            movimientoAtomizador.setCantidad(toPrepare);
+            movimientoAtomizador.setCostoUnitario(InventoryCostRules.costoAtomizador(tipoAtomizador));
+            movimientoAtomizador.setUsuarioId(r.usuarioId());
+            movimientoAtomizador.setMotivo(motivo);
+            movimientosAtomizador.save(movimientoAtomizador);
+        }
         if(openedEvent!=null)publishOpened(openedEvent);
         verificar(i,before);
         return i;
@@ -85,11 +119,27 @@ public class InventarioService {
         Inventario i=obtener(id);StockSnapshot before=snapshot(i);int unitMl=decantUnitMl(r.tipoPresentacion());
         int milliliters=Math.multiplyExact(r.cantidad(),unitMl);
         if(i.getVolumenDecantMl()<milliliters)throw new IllegalArgumentException("Mililitros libres insuficientes para preparar esos decants");
+        String tipoAtomizador="DECANT_10ML".equals(r.tipoPresentacion())
+                ?InventoryCostRules.FRASCO_10ML:InventoryCostRules.FRASCO_5ML;
+        StockAtomizador atomizador=atomizadores.findByTipo(tipoAtomizador).orElseThrow(
+                ()->new IllegalArgumentException("No hay frascos atomizadores disponibles para preparar esos decants"));
+        if(atomizador.getCantidad()<r.cantidad())throw new IllegalArgumentException(
+                "Frascos atomizadores insuficientes: hay "+atomizador.getCantidad()+" disponible(s) y se necesitan "+r.cantidad());
         int current=decantStock(i,r.tipoPresentacion());int next=Math.addExact(current,r.cantidad());
+        atomizador.setCantidad(atomizador.getCantidad()-r.cantidad());
+        atomizadores.save(atomizador);
         i.setVolumenDecantMl(i.getVolumenDecantMl()-milliliters);setDecantStock(i,r.tipoPresentacion(),next);i=repo.save(i);
         String motivo=reason(r.motivo(),"Stock de decants preparado");
         movimiento(id,"AJUSTENEGATIVO",milliliters,"ML",motivo,r.usuarioId(),null,r.presentacionId(),r.costoUnitarioMl());
         movimiento(id,"AJUSTEPOSITIVO",r.cantidad(),"UND",motivo,r.usuarioId(),null,r.presentacionId(),r.costoUnitarioDecant());
+        MovimientoAtomizador movimientoAtomizador=new MovimientoAtomizador();
+        movimientoAtomizador.setTipo(tipoAtomizador);
+        movimientoAtomizador.setTipoMovimiento("CONSUMO_PREPARACION");
+        movimientoAtomizador.setCantidad(r.cantidad());
+        movimientoAtomizador.setCostoUnitario(InventoryCostRules.costoAtomizador(tipoAtomizador));
+        movimientoAtomizador.setUsuarioId(r.usuarioId());
+        movimientoAtomizador.setMotivo(motivo);
+        movimientosAtomizador.save(movimientoAtomizador);
         verificar(i,before);return i;
     }
     @Transactional public Inventario ajustarStockDecant(Long id,StockDecantRequest r,boolean positivo){
