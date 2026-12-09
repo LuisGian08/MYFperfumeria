@@ -44,6 +44,13 @@ public class InventarioController {
         return ResponseEntity.ok(pedidoCompraService.listarAtomizadores());
     }
 
+    @GetMapping("/atomizadores/movimientos")
+    @Operation(summary = "Consultar todos los movimientos de atomizadores",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<List<com.myf.inventory.entity.MovimientoAtomizador>> movimientosAtomizadores() {
+        return ResponseEntity.ok(pedidoCompraService.movimientosAtomizadores());
+    }
+
     @GetMapping("/pedidos")
     @Operation(summary = "Consultar pedidos de compra", description = "Devuelve el historial reciente y sus costos.")
     public ResponseEntity<List<PedidoCompraResponse>> pedidos() {

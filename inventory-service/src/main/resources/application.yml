@@ -16,6 +16,8 @@ spring:
     port: ${RABBIT_PORT:5672}
     username: ${RABBIT_USER:guest}
     password: ${RABBIT_PASSWORD:guest}
+services:
+  product-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
 app:
   datasource:
     alert:

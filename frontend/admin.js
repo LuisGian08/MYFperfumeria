@@ -37,8 +37,8 @@ let dashboardDailyRows = [];
 let purchaseItems = [];
 
 const atomizerPurchaseOptions = [
-  { tipo: 'FRASCO_5ML', label: 'Frasco atomizador de 5 ml (etiqueta incluida)', costo: 1.50 },
-  { tipo: 'FRASCO_10ML', label: 'Frasco atomizador de 10 ml (etiqueta incluida)', costo: 2.00 }
+  { tipo: 'FRASCO_5ML', label: 'Atomizador de 5 ml + etiqueta', costo: 2.00 },
+  { tipo: 'FRASCO_10ML', label: 'Atomizador de 10 ml + etiqueta', costo: 2.50 }
 ];
 
 const $ = id => document.getElementById(id);
@@ -377,17 +377,14 @@ function renderProducts() {
 
             <td>${money(desde)}</td>
 
-            <td>
-                <button class="row-action" data-edit="${p.id}">
-                    Editar
+            <td><div class="row-actions">
+                <button class="row-action-icon" type="button" data-edit="${p.id}" aria-label="Editar ${escapeHtml(p.nombre)}" title="Editar producto">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 13h5M8 17h3M15.5 14.5l4-4 2 2-4 4-3 1z"></path></svg>
                 </button>
-
-                ·
-
-                <button class="row-action" data-product-state="${p.id}" data-next-state="${p.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO'}">
-                    ${p.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'}
+                <button class="row-action-icon ${p.estado === 'ACTIVO' ? 'deactivate' : 'activate'}" type="button" data-product-state="${p.id}" data-next-state="${p.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO'}" aria-label="${p.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} ${escapeHtml(p.nombre)}" title="${p.estado === 'ACTIVO' ? 'Desactivar producto' : 'Activar producto'}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.2 5.8a8 8 0 1 0 11.6 0"></path></svg>
                 </button>
-            </td>
+            </div></td>
 
         </tr>
         `;
@@ -634,6 +631,10 @@ function openProductForm(id) {
 
   $('productId').value = '';
   $('pImage').value = '';
+  $('pBottleCost').disabled = false;
+  $('pBottleCost').required = true;
+  $('pBottleCost').value = '';
+  $('pBottleCostHelp').textContent = 'Este costo queda bloqueado después de registrarlo.';
 
   $('vBottleMl').value = 100;
 
@@ -683,6 +684,11 @@ function openProductForm(id) {
 
     $('pImage').value =
         p.imagenUrl || '';
+    $('pBottleCost').value = p.costoBotella ?? '';
+    $('pBottleCost').disabled = p.costoBotella != null;
+    $('pBottleCostHelp').textContent = p.costoBotella == null
+        ? 'Completa el costo pendiente una sola vez; luego quedará bloqueado.'
+        : 'Costo registrado y bloqueado.';
 
     $('pDescription').value =
         p.descripcion || '';
@@ -761,6 +767,9 @@ $('productForm').onsubmit = async e => {
 
     imagenUrl:
         $('pImage').value.trim() || null,
+
+    costoBotella:
+        $('pBottleCost').value === '' ? null : Number($('pBottleCost').value),
 
     presentaciones:
     prs
@@ -862,21 +871,6 @@ async function loadInventory() {
 
     toast(e.message);
     return false;
-  }
-
-  try {
-    const mov =
-        await req(
-            '/api/inventario/movimientos'
-        );
-
-
-    renderMovements(mov);
-
-
-  } catch (e) {
-
-    toast(e.message);
   }
 
   return true;
@@ -1013,7 +1007,7 @@ function renderAtomizerStocks() {
     return `<article class="atomizer-stock-card">
       <div><small>${option.tipo === 'FRASCO_5ML' ? 'DECANT 5 ML' : 'DECANT 10 ML'}</small><h4>${escapeHtml(option.label)}</h4></div>
       <strong class="atomizer-quantity ${status}">${quantity}<span> unidades</span></strong>
-      <p>Costo fijo con etiqueta: ${money(Number(stock?.costoUnitario ?? option.costo))} · Se consume al preparar decants.</p>
+      <p>Costo atomizador: ${money(Number(stock?.costoUnitario ?? option.costo))} (incluye S/ 0.50 de etiqueta). Se consume al preparar decants.</p>
     </article>`;
   }).join('');
 }
@@ -1063,7 +1057,7 @@ function ensurePurchaseModal() {
         <label>Buscar perfume o frasco<input id="purchaseItemSearch" type="search" autocomplete="off" placeholder="Escribe nombre, marca o frasco..."></label>
         <div id="purchaseItemResults" class="purchase-item-results" aria-live="polite"></div>
         <form id="purchaseForm">
-          <div class="purchase-lines-heading"><h3>Artículos del pedido</h3><span>Frascos: S/ 1.50 (5 ml) · S/ 2.00 (10 ml), etiqueta incluida</span></div>
+          <div class="purchase-lines-heading"><h3>Artículos del pedido</h3><span>Atomizador + etiqueta: S/ 2.00 (5 ml) · S/ 2.50 (10 ml)</span></div>
           <div class="table-wrap"><table class="purchase-lines-table"><thead><tr><th>Artículo</th><th>Cantidad</th><th>Costo unitario</th><th>Subtotal</th><th></th></tr></thead><tbody id="purchaseItems"></tbody></table></div>
           <p id="purchaseEmpty" class="purchase-empty">Busca y agrega perfumes o frascos al pedido.</p>
           <div class="form-grid purchase-form-fields">
@@ -1113,12 +1107,16 @@ function closePurchaseModal() {
 
 function renderPurchaseSearch() {
   const query = normalizeSearchTerm($('purchaseItemSearch').value);
+  if (!query.trim()) {
+    $('purchaseItemResults').innerHTML = '<p class="purchase-search-empty">Escribe para buscar perfumes o atomizadores.</p>';
+    return;
+  }
   const bottleOptions = products.flatMap(product => {
     const bottle = (product.presentaciones || []).find(item => item.tipo === 'BOTELLA');
     if (!bottle) return [];
     const text = `${product.nombre} ${product.marca || ''} ${product.codigo || ''} botella`;
     return normalizeSearchTerm(text).includes(query)
-        ? [{ key: `BOTELLA:${product.id}`, label: `${product.nombre} · ${Number(bottle.volumenMl)} ml · Botella completa`, type: 'BOTELLA', productId: Number(product.id), presentationId: Number(bottle.id), volumeMl: Number(bottle.volumenMl), productName: product.nombre }]
+        ? [{ key: `BOTELLA:${product.id}`, label: `${product.nombre} · ${Number(bottle.volumenMl)} ml · ${product.costoBotella == null ? 'costo pendiente' : money(product.costoBotella)}`, type: 'BOTELLA', productId: Number(product.id), presentationId: Number(bottle.id), volumeMl: Number(bottle.volumenMl), productName: product.nombre }]
         : [];
   });
   const atomizerOptions = atomizerPurchaseOptions
@@ -1130,7 +1128,7 @@ function renderPurchaseSearch() {
       }));
   const options = [...atomizerOptions, ...bottleOptions].slice(0, 10);
   $('purchaseItemResults').innerHTML = options.map(option =>
-    `<button type="button" class="purchase-search-result" data-purchase-add="${escapeHtml(option.key)}">${escapeHtml(option.label)}<span>+ Agregar</span></button>`
+    `<button type="button" class="purchase-search-result" data-purchase-add="${escapeHtml(option.key)}">${escapeHtml(option.label)}</button>`
   ).join('') || '<p class="purchase-search-empty">No se encontraron artículos.</p>';
   document.querySelectorAll('[data-purchase-add]').forEach(button => {
     button.onclick = () => addPurchaseItem(button.dataset.purchaseAdd);
@@ -1147,9 +1145,14 @@ function addPurchaseItem(key) {
       toast('No se encontró la presentación de botella seleccionada');
       return;
     }
+    if (product.costoBotella == null || !Number.isFinite(Number(product.costoBotella))) {
+      toast(`Completa una sola vez el costo de botella en la ficha de ${product.nombre}`);
+      return;
+    }
     line = {
       key, tipo: type, productoId: Number(product.id), presentacionId: Number(presentation.id),
-      nombreProducto: product.nombre, volumenMl: Number(presentation.volumenMl), cantidad: 1, costoUnitario: ''
+      nombreProducto: product.nombre, volumenMl: Number(presentation.volumenMl), cantidad: 1,
+      costoUnitario: Number(product.costoBotella)
     };
   } else {
     const option = atomizerPurchaseOptions.find(item => item.tipo === type);
@@ -1170,9 +1173,7 @@ function renderPurchaseLines() {
     return `<tr>
       <td><b>${escapeHtml(item.nombreProducto)}</b>${item.tipo === 'BOTELLA' ? `<small>${item.volumenMl} ml · costo de perfume por botella</small>` : '<small>Etiqueta incluida · costo fijo</small>'}</td>
       <td><input type="number" min="1" step="1" required value="${item.cantidad}" data-purchase-quantity="${index}" aria-label="Cantidad de ${escapeHtml(item.nombreProducto)}"></td>
-      <td>${item.tipo === 'BOTELLA'
-        ? `<input type="number" min="0.01" step="0.01" required value="${escapeHtml(item.costoUnitario)}" data-purchase-cost="${index}" aria-label="Costo unitario de ${escapeHtml(item.nombreProducto)}">`
-        : `<strong>${money(item.costoUnitario)}</strong>`}</td>
+      <td><strong>${money(item.costoUnitario)}</strong>${item.tipo === 'BOTELLA' ? '<small>Desde la ficha del producto</small>' : '<small>Incluye etiqueta</small>'}</td>
       <td>${money(subtotal)}</td>
       <td><button type="button" class="purchase-remove" data-purchase-remove="${index}" aria-label="Quitar ${escapeHtml(item.nombreProducto)}">×</button></td>
     </tr>`;
@@ -1180,12 +1181,6 @@ function renderPurchaseLines() {
   document.querySelectorAll('[data-purchase-quantity]').forEach(input => {
     input.addEventListener('input', () => {
       purchaseItems[Number(input.dataset.purchaseQuantity)].cantidad = Number(input.value);
-      renderPurchaseTotals();
-    });
-  });
-  document.querySelectorAll('[data-purchase-cost]').forEach(input => {
-    input.addEventListener('input', () => {
-      purchaseItems[Number(input.dataset.purchaseCost)].costoUnitario = input.value;
       renderPurchaseTotals();
     });
   });
@@ -1257,10 +1252,6 @@ async function submitPurchaseOrder(event) {
       $('purchaseMsg').textContent = `La cantidad de ${item.nombreProducto} debe ser un entero positivo.`;
       return;
     }
-    if (item.tipo === 'BOTELLA' && (item.costoUnitario === '' || !Number.isFinite(Number(item.costoUnitario)) || Number(item.costoUnitario) < 0)) {
-      $('purchaseMsg').textContent = `Ingresa el costo unitario de la botella ${item.nombreProducto}.`;
-      return;
-    }
   }
 
   const button = $('savePurchase');
@@ -1275,8 +1266,7 @@ async function submitPurchaseOrder(event) {
           productoId: item.productoId,
           presentacionId: item.presentacionId,
           nombreProducto: item.nombreProducto,
-          volumenMl: item.volumenMl,
-          costoUnitario: Number(Number(item.costoUnitario).toFixed(2))
+          volumenMl: item.volumenMl
         } : {}),
         cantidad: Number(item.cantidad)
       }))
@@ -1354,7 +1344,7 @@ function openInventoryModal(id) {
   const hasDecants = Boolean(decant10 || decant5);
   const bottleMl = Number(bottle?.volumenMl || 0);
 
-  $('inventoryModal').querySelector('h2').textContent = 'Editar inventario';
+  $('inventoryModal').querySelector('h2').textContent = 'Gestionar inventario';
   $('inventoryProductId').value = product.id;
   $('inventoryProductInfo').innerHTML = `
     ${product.imagenUrl
@@ -1364,21 +1354,18 @@ function openInventoryModal(id) {
       <span>${escapeHtml(product.marca || 'Sin marca')} · ${escapeHtml(product.codigo || `#${product.id}`)}</span>
       <span>Botella: ${hasBottle ? `${bottleMl} ml` : 'No disponible'} · Decants: ${hasDecants ? '5 ml y 10 ml' : 'No disponibles'}</span>
     </div>`;
-  $('inventoryBottleStock').value = Number(inventory.stockActual || 0);
-  $('inventoryBottleStock').disabled = !hasBottle;
-  $('inventoryFreeMl').value = Number(inventory.volumenDecantMl || 0);
-  $('inventoryBottleCost').disabled = !hasBottle;
-  $('inventoryBottleCost').value = '0';
+  $('inventoryBottleStockValue').textContent = hasBottle
+      ? `${Number(inventory.stockActual || 0)} unidades`
+      : 'No disponible';
+  $('inventoryFreeMlValue').textContent = hasDecants
+      ? `${Number(inventory.volumenDecantMl || 0)} ml libres`
+      : 'No disponible';
   $('inventoryDecant10Stock').textContent = Number(inventory.stockDecant10 || 0);
   $('inventoryDecant5Stock').textContent = Number(inventory.stockDecant5 || 0);
   $('inventoryAssign10').value = '';
   $('inventoryAssign10').disabled = !decant10;
-  $('inventoryDecant10Cost').disabled = !decant10;
-  $('inventoryDecant10Cost').value = '0';
   $('inventoryAssign5').value = '';
   $('inventoryAssign5').disabled = !decant5;
-  $('inventoryDecant5Cost').disabled = !decant5;
-  $('inventoryDecant5Cost').value = '0';
   $('inventoryStandardPanel').hidden = false;
   $('inventoryGeneralPanel').hidden = true;
   $('generalBottleStock').value = Number(inventory.stockActual || 0);
@@ -1389,23 +1376,17 @@ function openInventoryModal(id) {
   $('generalDecant5Stock').disabled = !decant5;
   $('generalFreeMl').value = Number(inventory.volumenDecantMl || 0);
   $('generalFreeMl').disabled = !hasDecants;
-  for (const id of [
-    'generalBottleCost',
-    'generalDecant10Cost',
-    'generalDecant5Cost',
-    'generalMlCost'
-  ]) $(id).value = '0';
   $('generalAdjustmentReason').value = '';
 
   const openBottleButton = $('inventoryOpenBottle');
   openBottleButton.hidden = !hasBottle || !hasDecants || Number(inventory.stockActual || 0) < 1;
   openBottleButton.onclick = () => openBottleForDecants(id, bottleMl);
-  $('saveBottleStock').onclick = () => saveInventory(id);
   $('enableGeneralInventory').onclick = () => setGeneralInventoryMode(true);
   $('cancelGeneralInventory').onclick = () => setGeneralInventoryMode(false);
   $('assignDecant10').onclick = () => assignDecantStock(id, 'DECANT_10ML');
   $('assignDecant5').onclick = () => assignDecantStock(id, 'DECANT_5ML');
   $('inventoryModal').classList.add('open');
+  $('inventoryModal').setAttribute('aria-hidden', 'false');
 }
 
 function setGeneralInventoryMode(enabled) {
@@ -1413,21 +1394,28 @@ function setGeneralInventoryMode(enabled) {
   $('inventoryGeneralPanel').hidden = !enabled;
 }
 
-$('closeInventoryModal').onclick = () => $('inventoryModal').classList.remove('open');
+function closeInventoryModal() {
+  $('inventoryModal').classList.remove('open');
+  $('inventoryModal').setAttribute('aria-hidden', 'true');
+}
+
+$('closeInventoryModal').onclick = closeInventoryModal;
 $('inventoryModal').addEventListener('click', event => {
   if (event.target === $('inventoryModal')) {
-    $('inventoryModal').classList.remove('open');
+    closeInventoryModal();
   }
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') $('inventoryModal').classList.remove('open');
+  if (event.key === 'Escape') {
+    closeInventoryModal();
+    closeMovementModal();
+  }
 });
 
 async function assignDecantStock(id, type) {
   const product = products.find(item => Number(item.id) === Number(id));
   const is10Ml = type === 'DECANT_10ML';
   const quantity = Number($(is10Ml ? 'inventoryAssign10' : 'inventoryAssign5').value);
-  const costInput = $(is10Ml ? 'inventoryDecant10Cost' : 'inventoryDecant5Cost').value;
   const assignButton = $(is10Ml ? 'assignDecant10' : 'assignDecant5');
   const presentation = (product?.presentaciones || []).find(item => item.tipo === type);
   if (!Number.isInteger(quantity) || quantity < 1) {
@@ -1447,11 +1435,10 @@ async function assignDecantStock(id, type) {
         tipoPresentacion: type,
         presentacionId: presentation.id,
         motivo: `Preparación de stock de decants ${is10Ml ? 10 : 5} ml`,
-        usuarioId: userId,
-        costoUnitarioDecant: costInput === '' ? null : Number(costInput)
+        usuarioId: userId
       })
     });
-    $('inventoryModal').classList.remove('open');
+    closeInventoryModal();
     if (!await loadInventory()) return;
     openInventoryModal(id);
     toast('Stock de decants ingresado; se descontaron los ml libres');
@@ -1508,7 +1495,7 @@ async function openBottleForDecants(
     );
 
 
-    $('inventoryModal').classList.remove('open');
+    closeInventoryModal();
     await loadInventory();
 
 
@@ -1518,45 +1505,6 @@ async function openBottleForDecants(
   }
 }
 
-
-// ======================================================
-// GUARDAR INVENTARIO
-// ======================================================
-
-async function saveInventory(id) {
-  const product = products.find(item => Number(item.id) === Number(id));
-  if (!product) {
-    toast('No se encontró el producto seleccionado');
-    return;
-  }
-  const hasBottle = (product.presentaciones || []).some(item => item.tipo === 'BOTELLA');
-  if (!hasBottle) {
-    toast('Este producto no tiene una presentación de botella para actualizar');
-    return;
-  }
-  try {
-    await req(
-        `/api/inventario/${id}/configurar`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            stockActual: Number($('inventoryBottleStock').value),
-            volumenDecantMl: null,
-            costoUnitarioUnd: $('inventoryBottleCost').value !== ''
-              ? Number($('inventoryBottleCost').value)
-              : null,
-            motivo: 'Actualización de stock de botellas selladas',
-            usuarioId: userId,
-          })
-        }
-    );
-    $('inventoryModal').classList.remove('open');
-    if (!await loadInventory()) return;
-    toast('Inventario actualizado; movimientos registrados');
-  } catch (e) {
-    toast(e.message);
-  }
-}
 
 async function saveGeneralInventory(id) {
   const product = products.find(item => Number(item.id) === Number(id));
@@ -1578,10 +1526,6 @@ async function saveGeneralInventory(id) {
         stockDecant10: Number($('generalDecant10Stock').value),
         stockDecant5: Number($('generalDecant5Stock').value),
         volumenDecantMl: Number($('generalFreeMl').value),
-        costoUnitarioUnd: numberOrNull($('generalBottleCost').value),
-        costoUnitarioDecant10: numberOrNull($('generalDecant10Cost').value),
-        costoUnitarioDecant5: numberOrNull($('generalDecant5Cost').value),
-        costoUnitarioMl: numberOrNull($('generalMlCost').value),
         presentacionBotellaId: presentations.find(item => item.tipo === 'BOTELLA')?.id ?? null,
         presentacionDecant10Id: presentations.find(item => item.tipo === 'DECANT_10ML')?.id ?? null,
         presentacionDecant5Id: presentations.find(item => item.tipo === 'DECANT_5ML')?.id ?? null,
@@ -1589,7 +1533,7 @@ async function saveGeneralInventory(id) {
         motivo: reason
       })
     });
-    $('inventoryModal').classList.remove('open');
+    closeInventoryModal();
     if (!await loadInventory()) return;
     toast('Ajuste general guardado; movimientos registrados');
   } catch (e) {
@@ -1597,67 +1541,74 @@ async function saveGeneralInventory(id) {
   }
 }
 
-function numberOrNull(value) {
-  return value === '' ? null : Number(value);
-}
-
-
 // ======================================================
 // MOVIMIENTOS INVENTARIO
 // ======================================================
 
-function renderMovements(m) {
+function renderMovements(inventoryMovements, atomizerMovements) {
+  const entries = [
+    ...(inventoryMovements || []).map(item => {
+      const product = products.find(value => Number(value.id) === Number(item.productoId));
+      return {
+        fecha: item.fechaMovimiento,
+        producto: product ? `${product.nombre} (#${item.productoId})` : `Producto #${item.productoId}`,
+        movimiento: item.tipoMovimiento,
+        cantidad: `${item.cantidad} ${item.unidad === 'ML' ? 'ml' : 'u.'}`,
+        costo: item.costoUnitario == null ? '—' : money(item.costoUnitario),
+        referencia: item.referenciaVentaId || '—',
+        motivo: item.motivo || ''
+      };
+    }),
+    ...(atomizerMovements || []).map(item => ({
+      fecha: item.fechaMovimiento,
+      producto: item.tipo === 'FRASCO_5ML' ? 'Atomizador 5 ml' : 'Atomizador 10 ml',
+      movimiento: item.tipoMovimiento,
+      cantidad: `${item.cantidad} u.`,
+      costo: money(item.costoUnitario),
+      referencia: item.pedidoCompraId ? `Pedido #${item.pedidoCompraId}` : '—',
+      motivo: item.motivo || ''
+    }))
+  ].sort((first, second) => new Date(second.fecha) - new Date(first.fecha));
 
-  $('movementRows').innerHTML =
-      (m || [])
-          .slice(0, 30)
-          .map(x => `
-
-                <tr>
-
-                    <td>
-                        ${
-              new Date(
-                  x.fechaMovimiento
-              ).toLocaleString()
-          }
-                    </td>
-
-                    <td>
-                        #${x.productoId}
-                    </td>
-
-                    <td>
-                        ${x.tipoMovimiento}
-                    </td>
-
-                    <td>
-                        ${x.cantidad}
-                        ${
-              x.unidad === 'ML'
-                  ? 'ml'
-                  : 'u.'
-          }
-                    </td>
-
-                    <td>${x.presentacionId || '—'}</td>
-
-                    <td>${x.costoUnitario == null ? '—' : money(x.costoUnitario)}</td>
-
-                    <td>${x.referenciaVentaId || '—'}</td>
-
-                    <td>
-                        ${x.motivo || ''}
-                    </td>
-
-                </tr>
-
-            `).join('')
-
-      ||
-
-      '<tr><td colspan="8">Sin movimientos</td></tr>';
+  $('movementRows').innerHTML = entries.map(item => `
+    <tr>
+      <td>${escapeHtml(new Date(item.fecha).toLocaleString())}</td>
+      <td>${escapeHtml(item.producto)}</td>
+      <td>${escapeHtml(item.movimiento)}</td>
+      <td>${escapeHtml(item.cantidad)}</td>
+      <td>${escapeHtml(item.costo)}</td>
+      <td>${escapeHtml(item.referencia)}</td>
+      <td>${escapeHtml(item.motivo)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7">No hay movimientos registrados.</td></tr>';
 }
+
+async function openMovementModal() {
+  $('movementModal').classList.add('open');
+  $('movementModal').setAttribute('aria-hidden', 'false');
+  $('movementRows').innerHTML = '<tr><td colspan="7">Cargando movimientos...</td></tr>';
+  try {
+    const [inventoryMovements, atomizerMovements] = await Promise.all([
+      req('/api/inventario/movimientos'),
+      req('/api/inventario/atomizadores/movimientos')
+    ]);
+    renderMovements(inventoryMovements, atomizerMovements);
+  } catch (error) {
+    $('movementRows').innerHTML = `<tr><td colspan="7">No se pudieron cargar los movimientos: ${escapeHtml(error.message)}</td></tr>`;
+    toast(error.message);
+  }
+}
+
+function closeMovementModal() {
+  $('movementModal').classList.remove('open');
+  $('movementModal').setAttribute('aria-hidden', 'true');
+}
+
+$('openMovementModal').onclick = openMovementModal;
+$('closeMovementModal').onclick = closeMovementModal;
+$('movementModal').addEventListener('click', event => {
+  if (event.target === $('movementModal')) closeMovementModal();
+});
 
 
 $('reloadInventory').onclick =

@@ -30,8 +30,10 @@ BEGIN
         NotasFondo NVARCHAR(1000) NULL,
         Genero NVARCHAR(20) NOT NULL CONSTRAINT DF_Producto_Genero DEFAULT N'UNISEX',
         ImagenUrl NVARCHAR(1000) NULL,
+        CostoBotella DECIMAL(12,2) NULL,
         Estado NVARCHAR(20) NOT NULL CONSTRAINT DF_Producto_Estado DEFAULT N'ACTIVO',
         CONSTRAINT CK_Producto_Genero CHECK (Genero IN (N'HOMBRE',N'MUJER',N'UNISEX')),
+        CONSTRAINT CK_Producto_CostoBotella CHECK (CostoBotella IS NULL OR CostoBotella >= 0),
         CONSTRAINT CK_Producto_Estado CHECK (Estado IN (N'ACTIVO',N'INACTIVO'))
     );
     ALTER TABLE dbo.PresentacionProducto ADD CONSTRAINT FK_Presentacion_Producto FOREIGN KEY (ProductoId) REFERENCES dbo.Producto(Id) ON DELETE CASCADE;
@@ -43,6 +45,10 @@ IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Producto', 
     ALTER TABLE dbo.Producto ADD NotasCorazon NVARCHAR(1000) NULL;
 IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Producto', N'NotasFondo') IS NULL
     ALTER TABLE dbo.Producto ADD NotasFondo NVARCHAR(1000) NULL;
+IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Producto', N'CostoBotella') IS NULL
+    ALTER TABLE dbo.Producto ADD CostoBotella DECIMAL(12,2) NULL;
+IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Producto_CostoBotella')
+    ALTER TABLE dbo.Producto ADD CONSTRAINT CK_Producto_CostoBotella CHECK (CostoBotella IS NULL OR CostoBotella >= 0);
 IF OBJECT_ID(N'dbo.Categoria', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Categoria (

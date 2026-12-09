@@ -1,6 +1,7 @@
 package com.myf.product.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,6 +19,7 @@ public class Producto {
     @Column(name = "NotasFondo", length = 1000) private String notasFondo;
     @Column(name = "Genero", nullable = false, length = 20) private String genero = "UNISEX";
     @Column(name = "ImagenUrl", length = 1000) private String imagenUrl;
+    @Column(name = "CostoBotella", precision = 12, scale = 2) private BigDecimal costoBotella;
     @Column(name = "Estado", nullable = false, length = 20) private String estado = "ACTIVO";
     @OneToMany(mappedBy = "producto", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<PresentacionProducto> presentaciones = new ArrayList<>();
@@ -35,6 +37,7 @@ public class Producto {
     public String getNotasFondo(){return notasFondo;} public void setNotasFondo(String v){notasFondo=v;}
     public String getGenero(){return genero;} public void setGenero(String v){genero=v;}
     public String getImagenUrl(){return imagenUrl;} public void setImagenUrl(String v){imagenUrl=v;}
+    public BigDecimal getCostoBotella(){return costoBotella;} public void setCostoBotella(BigDecimal v){costoBotella=v;}
     public String getEstado(){return estado;} public void setEstado(String v){estado=v;}
     public List<PresentacionProducto> getPresentaciones(){return presentaciones;}
 }

@@ -2,6 +2,7 @@ package com.myf.inventory.service;
 
 import com.myf.inventory.dto.PedidoCompraRequest;
 import com.myf.inventory.dto.PedidoCompraResponse;
+import com.myf.inventory.dto.ProductoCompraInfo;
 import com.myf.inventory.dto.StockAtomizadorDto;
 import com.myf.inventory.entity.*;
 import com.myf.inventory.repository.*;
@@ -22,18 +23,21 @@ public class PedidoCompraService {
     private final StockAtomizadorRepository atomizadores;
     private final com.myf.inventory.repository.MovimientoRepository movimientos;
     private final MovimientoAtomizadorRepository movimientosAtomizador;
+    private final ProductoCostoClient productos;
 
     public PedidoCompraService(
             PedidoCompraRepository pedidos,
             InventarioRepository inventarios,
             StockAtomizadorRepository atomizadores,
             com.myf.inventory.repository.MovimientoRepository movimientos,
-            MovimientoAtomizadorRepository movimientosAtomizador) {
+            MovimientoAtomizadorRepository movimientosAtomizador,
+            ProductoCostoClient productos) {
         this.pedidos = pedidos;
         this.inventarios = inventarios;
         this.atomizadores = atomizadores;
         this.movimientos = movimientos;
         this.movimientosAtomizador = movimientosAtomizador;
+        this.productos = productos;
     }
 
     @Transactional
@@ -61,8 +65,23 @@ public class PedidoCompraService {
         BigDecimal totalPedido = BigDecimal.ZERO;
         for (PedidoCompraRequest.Item item : request.items()) {
             validarItem(item);
+            ProductoCompraInfo producto = BOTELLA.equals(item.tipo())
+                    ? productos.obtener(item.productoId())
+                    : null;
+            ProductoCompraInfo.Presentacion presentacion = BOTELLA.equals(item.tipo())
+                    ? producto.presentaciones().stream()
+                            .filter(value -> value.id().equals(item.presentacionId())
+                                    && BOTELLA.equals(value.tipo()))
+                            .findFirst()
+                            .orElseThrow(() -> new IllegalArgumentException(
+                                    "La presentación de botella no corresponde al producto seleccionado"))
+                    : null;
+            if (producto != null && producto.costoBotella() == null) {
+                throw new IllegalArgumentException(
+                        "Registra una sola vez el costo de botella en la ficha del producto antes de comprarlo");
+            }
             BigDecimal costoUnitario = BOTELLA.equals(item.tipo())
-                    ? item.costoUnitario()
+                    ? producto.costoBotella()
                     : InventoryCostRules.costoAtomizador(item.tipo());
             BigDecimal envioAsignado = BigDecimal.ZERO;
             if (BOTELLA.equals(item.tipo())) {
@@ -78,11 +97,11 @@ public class PedidoCompraService {
 
             DetallePedidoCompra detalle = new DetallePedidoCompra();
             detalle.setTipo(item.tipo());
-            detalle.setProductoId(item.productoId());
+            detalle.setProductoId(producto == null ? null : producto.id());
             detalle.setNombreProducto(BOTELLA.equals(item.tipo())
-                    ? item.nombreProducto().trim() : nombreAtomizador(item.tipo()));
-            detalle.setPresentacionId(item.presentacionId());
-            detalle.setVolumenMl(item.volumenMl());
+                    ? producto.nombre() : nombreAtomizador(item.tipo()));
+            detalle.setPresentacionId(presentacion == null ? null : presentacion.id());
+            detalle.setVolumenMl(presentacion == null ? null : presentacion.volumenMl());
             detalle.setCantidad(item.cantidad());
             detalle.setCostoUnitario(costoUnitario);
             detalle.setCostoEnvioAsignado(envioAsignado);
@@ -114,6 +133,11 @@ public class PedidoCompraService {
         return List.of(
                 stockAtomizador(InventoryCostRules.FRASCO_5ML),
                 stockAtomizador(InventoryCostRules.FRASCO_10ML));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MovimientoAtomizador> movimientosAtomizadores() {
+        return movimientosAtomizador.findAllByOrderByFechaMovimientoDesc();
     }
 
     private void registrarEntradaBotellas(PedidoCompra pedido, DetallePedidoCompra detalle, Long usuarioId) {
@@ -166,11 +190,8 @@ public class PedidoCompraService {
         }
         if (BOTELLA.equals(item.tipo())) {
             if (item.productoId() == null || item.productoId() < 1
-                    || item.presentacionId() == null || item.presentacionId() < 1
-                    || item.nombreProducto() == null || item.nombreProducto().isBlank()
-                    || item.volumenMl() == null || item.volumenMl().signum() <= 0
-                    || item.costoUnitario() == null || item.costoUnitario().signum() < 0) {
-                throw new IllegalArgumentException("Cada perfume debe incluir producto, presentación, volumen y costo unitario válido");
+                    || item.presentacionId() == null || item.presentacionId() < 1) {
+                throw new IllegalArgumentException("Cada perfume debe incluir un producto y una presentación válidos");
             }
         } else {
             InventoryCostRules.costoAtomizador(item.tipo());

@@ -32,7 +32,7 @@ public class InventarioService {
                         i.getStockDecant10(), i.getStockDecant5(), i.getVolumenDecantMl()))
                 .toList();
     }
-    public List<MovimientoInventario> movimientos(){return movs.findTop100ByOrderByFechaMovimientoDesc();}
+    public List<MovimientoInventario> movimientos(){return movs.findAllByOrderByFechaMovimientoDesc();}
     public List<MovimientoInventario> movimientos(Long productoId){return movs.findByProductoIdOrderByFechaMovimientoDesc(productoId);}
     public Inventario obtener(Long productoId){return repo.findByProductoId(productoId).orElseThrow(()->new IllegalArgumentException("Inventario no configurado para el producto"));}
 

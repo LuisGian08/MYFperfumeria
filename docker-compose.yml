@@ -244,11 +244,14 @@ services:
       RABBIT_PORT: 5672
       RABBIT_USER: ${RABBIT_USER}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD}
+      PRODUCT_SERVICE_URL: http://product:8082
     depends_on:
       db-init-inventory:
         condition: service_completed_successfully
       db-init-alert:
         condition: service_completed_successfully
+      product:
+        condition: service_started
       rabbitmq:
         condition: service_healthy
 

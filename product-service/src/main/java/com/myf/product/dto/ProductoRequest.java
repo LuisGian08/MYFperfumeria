@@ -2,6 +2,7 @@ package com.myf.product.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.util.List;
 
 public record ProductoRequest(
@@ -14,5 +15,6 @@ public record ProductoRequest(
         @Size(max=1000) String notasFondo,
         @NotBlank @Pattern(regexp="HOMBRE|MUJER|UNISEX") String genero,
         String imagenUrl,
+        @DecimalMin("0.00") @Digits(integer=10, fraction=2) BigDecimal costoBotella,
         @NotNull @Size(min=3,max=3) List<@Valid PresentacionRequest> presentaciones
 ) {}

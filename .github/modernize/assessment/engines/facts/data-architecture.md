@@ -77,6 +77,7 @@ erDiagram
         bigint MarcaId FK
         string Codigo UK
         string Nombre
+        decimal CostoBotella "nullable for legacy products"
     }
     PresentacionProducto {
         bigint Id PK

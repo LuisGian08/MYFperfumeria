@@ -61,7 +61,7 @@ public class ProductoController {
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
                             examples = @ExampleObject(name = "Perfume con botella y decant",
-                                    value = "{\"categoriaId\":1,\"marcaId\":1,\"codigo\":\"MYF-001\",\"nombre\":\"Perfume de muestra\",\"descripcion\":\"Fragancia\",\"notasSalida\":\"Bergamota\",\"notasCorazon\":\"Rosa\",\"notasFondo\":\"Vainilla\",\"genero\":\"UNISEX\",\"imagenUrl\":null,\"presentaciones\":[{\"tipo\":\"BOTELLA\",\"volumenMl\":100,\"precio\":250},{\"tipo\":\"DECANT_10ML\",\"volumenMl\":10,\"precio\":35},{\"tipo\":\"DECANT_5ML\",\"volumenMl\":5,\"precio\":20}]}"))),
+                                    value = "{\"categoriaId\":1,\"marcaId\":1,\"codigo\":\"MYF-001\",\"nombre\":\"Perfume de muestra\",\"descripcion\":\"Fragancia\",\"notasSalida\":\"Bergamota\",\"notasCorazon\":\"Rosa\",\"notasFondo\":\"Vainilla\",\"genero\":\"UNISEX\",\"imagenUrl\":null,\"costoBotella\":80.00,\"presentaciones\":[{\"tipo\":\"BOTELLA\",\"volumenMl\":100,\"precio\":250},{\"tipo\":\"DECANT_10ML\",\"volumenMl\":10,\"precio\":35},{\"tipo\":\"DECANT_5ML\",\"volumenMl\":5,\"precio\":20}]}"))),
             responses = @ApiResponse(responseCode = "201", description = "Producto creado"))
     public ResponseEntity<?> crear(@Valid @RequestBody ProductoRequest r) {
         try {

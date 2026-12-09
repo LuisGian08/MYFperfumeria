@@ -149,14 +149,15 @@ El usuario inicial adicional `ADMIN1` se crea solo si `ADMIN1_PASSWORD` está co
 
 Para actualizar un despliegue existente, conserva su `.env` y ejecuta desde la carpeta del proyecto después de copiar la versión nueva: `docker compose up --force-recreate db-init-auth` para aplicar y observar la migración compatible con datos existentes, seguido de `docker compose up -d --build auth gateway frontend`. No elimines los volúmenes de SQL Server.
 
-Para desplegar el registro de pedidos de compra y el stock de atomizadores, conserva los volúmenes y aplica primero el script idempotente de inventario; luego reconstruye Inventory, Gateway y frontend:
+Para desplegar los costos de botella y los cambios de pedidos e inventario, conserva los volúmenes y aplica los scripts idempotentes de Producto e Inventario; luego reconstruye los servicios afectados:
 
 ```powershell
+docker compose up --force-recreate db-init-product
 docker compose up --force-recreate db-init-inventory
-docker compose up -d --build inventory gateway frontend
+docker compose up -d --build product inventory gateway frontend
 ```
 
-El pedido se recibe al guardarlo. El costo de envío se distribuye en partes iguales por botella completa; los atomizadores de 5 ml (S/ 1.50) y 10 ml (S/ 2.00) incluyen su etiqueta y se descuentan al preparar decants. El reporte calcula el costo estimado por decant usando un rendimiento del 95% (merma del 5%). No borres los volúmenes ni ejecutes los scripts `Reset_*_Database.sql` para aplicar esta actualización.
+El costo de botella se registra al crear un producto. En productos existentes que aún no lo tienen, se permite completarlo una sola vez; una vez guardado no es editable. El costo de envío del pedido se distribuye entre las botellas completas. Los atomizadores de 5 ml cuestan S/ 2.00 y los de 10 ml S/ 2.50, incluida su etiqueta; se descuentan al preparar decants. El reporte calcula el costo estimado por decant usando un rendimiento del 95% (merma del 5%). No borres los volúmenes ni ejecutes los scripts `Reset_*_Database.sql` para aplicar esta actualización.
 
 Los siguientes scripts `Reset_*_Database.sql` son destructivos. Ejecútalos solo si quieres borrar y recrear esa base en una instancia SQL Server a la que estés conectado:
 

@@ -29,7 +29,8 @@ let products = [],
     filtered = [],
     currentProduct = null,
     selectedPresentation = null,
-    detailQty = 1;
+    detailQty = 1,
+    detailStockLimitReached = false;
 let inventoryByProduct = new Map();
 
 let cart = JSON.parse(localStorage.getItem('myf_cart') || '[]');
@@ -462,6 +463,7 @@ function openProduct(id) {
   if (!currentProduct) return;
 
   detailQty = 1;
+  detailStockLimitReached = false;
 
   const active =
       (currentProduct.presentaciones || []);
@@ -546,6 +548,9 @@ function renderProductDetail() {
             ok: false,
             label: 'No disponible'
           };
+  const stockLimitNote = detailStockLimitReached && av.ok
+      ? `<small class="detail-stock-note">Stock disponible: ${av.qty} unidades</small>`
+      : '';
 
   $('productDetail').innerHTML = `
     <div class="detail-media">${imgHtml(p)}</div>
@@ -565,11 +570,11 @@ function renderProductDetail() {
           const available = availability(p, pr);
           const selected = selectedPresentation && Number(selectedPresentation.id) === Number(pr.id);
           const label = pr.tipo === 'BOTELLA' ? 'Botella completa' : `Decant de ${Number(pr.volumenMl)} ml`;
-          return `<button type="button" class="presentation-option ${selected ? 'selected' : ''} ${available.ok ? '' : 'disabled'}" data-pr="${pr.id}" ${available.ok ? '' : 'disabled'}><span><b>${esc(label)}</b><small>${Number(pr.volumenMl)} ml &middot; ${esc(available.label)}</small></span><strong>${money(pr.precio)}</strong></button>`;
+          return `<button type="button" class="presentation-option ${selected ? 'selected' : ''} ${available.ok ? '' : 'disabled'}" data-pr="${pr.id}" ${available.ok ? '' : 'disabled'}><span><b>${esc(label)}</b><small>${Number(pr.volumenMl)} ml</small></span><strong>${money(pr.precio)}</strong></button>`;
         }).join('')}
       </div>
       <div class="detail-buy">
-        <div class="qty-box"><button id="detailMinus" type="button" aria-label="Restar">&#8722;</button><b id="detailQty">${detailQty}</b><button id="detailPlus" type="button" aria-label="Sumar">+</button></div>
+        <div class="detail-quantity-control"><div class="qty-box"><button id="detailMinus" type="button" aria-label="Restar">&#8722;</button><b id="detailQty">${detailQty}</b><button id="detailPlus" type="button" aria-label="Sumar">+</button></div>${stockLimitNote}</div>
         <button class="btn primary" id="addDetailCart" type="button" ${av.ok ? '' : 'disabled'}>A\u00f1adir al carrito &middot; ${selectedPresentation ? money(Number(selectedPresentation.precio) * detailQty) : ''}</button>
       </div>
     </div>
@@ -600,6 +605,7 @@ function renderProductDetail() {
                 pr;
 
             detailQty = 1;
+            detailStockLimitReached = false;
 
             renderProductDetail();
           }
@@ -614,6 +620,7 @@ function renderProductDetail() {
             1,
             detailQty - 1
         );
+    detailStockLimitReached = false;
 
     renderProductDetail();
   };
@@ -630,10 +637,12 @@ function renderProductDetail() {
           );
 
       if (detailQty >= a.qty) {
-        toast(`Stock disponible: ${a.qty} unidad(es) de esta presentación.`);
+        detailStockLimitReached = true;
+        renderProductDetail();
         return;
       }
       detailQty++;
+      detailStockLimitReached = detailQty >= a.qty;
     }
 
     renderProductDetail();
