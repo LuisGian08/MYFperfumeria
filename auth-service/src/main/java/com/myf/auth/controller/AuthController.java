@@ -4,8 +4,11 @@ import com.myf.auth.dto.AuthResponse;
 import com.myf.auth.dto.LoginRequest;
 import com.myf.auth.dto.RegisterRequest;
 import com.myf.auth.dto.CambiarContrasenaRequest;
+import com.myf.auth.dto.SolicitarRecuperacionRequest;
+import com.myf.auth.dto.RestablecerContrasenaRequest;
 import com.myf.auth.service.CuentaBloqueadaException;
 import com.myf.auth.service.AuthService;
+import com.myf.auth.service.PasswordResetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,9 +23,30 @@ import java.util.Map;
 @Tag(name = "Autenticación", description = "Registro de clientes e inicio de sesión por rol.")
 public class AuthController {
     private final AuthService service;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(AuthService service) {
+    public AuthController(AuthService service, PasswordResetService passwordResetService) {
         this.service = service;
+        this.passwordResetService = passwordResetService;
+    }
+
+    @PostMapping("/recuperar-contrasena")
+    @Operation(summary = "Solicitar un código para recuperar la contraseña")
+    public ResponseEntity<?> solicitarRecuperacion(@Valid @RequestBody SolicitarRecuperacionRequest request) {
+        passwordResetService.solicitarCodigo(request.correo());
+        return ResponseEntity.accepted().body(Map.of("mensaje",
+                "Si existe una cuenta con ese correo, recibirás un código de recuperación."));
+    }
+
+    @PostMapping("/restablecer-contrasena")
+    @Operation(summary = "Cambiar la contraseña con un código de recuperación")
+    public ResponseEntity<?> restablecerContrasena(@Valid @RequestBody RestablecerContrasenaRequest request) {
+        try {
+            passwordResetService.restablecerContrasena(request.correo(), request.codigo(), request.passwordNueva());
+            return ResponseEntity.ok(Map.of("mensaje", "La contraseña se actualizó correctamente."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @PostMapping("/login/cliente")

@@ -147,6 +147,19 @@ No abras estos puertos en las reglas de firewall de Google Cloud. En el panel ad
 
 El usuario inicial adicional `ADMIN1` se crea solo si `ADMIN1_PASSWORD` está configurado en el `.env` privado antes de iniciar Auth. Debe tener entre 8 y 72 caracteres. No pongas esa contraseña en el código ni subas `.env` al repositorio. La inicialización no reemplaza la contraseña de un usuario `ADMIN1` que ya exista.
 
+### Recuperación de contraseña por correo
+
+La tienda y el acceso administrativo permiten solicitar un código de seis dígitos, válido por 10 minutos y de un solo uso. Auth lo guarda como hash, limita las solicitudes a tres por hora por cuenta y bloquea el código tras cinco intentos incorrectos. Configura el envío SMTP en el `.env` privado:
+
+```dotenv
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=tu-cuenta@gmail.com
+MAIL_PASSWORD=tu-nueva-contraseña-de-aplicación
+```
+
+Para Gmail, usa una contraseña de aplicación; no uses la contraseña normal de la cuenta. Nunca guardes estas credenciales en el repositorio ni compartas el archivo `.env`.
+
 Para actualizar un despliegue existente, conserva su `.env` y ejecuta desde la carpeta del proyecto después de copiar la versión nueva: `docker compose up --force-recreate db-init-auth` para aplicar y observar la migración compatible con datos existentes, seguido de `docker compose up -d --build auth gateway frontend`. No elimines los volúmenes de SQL Server.
 
 Para desplegar los costos de botella y los cambios de pedidos e inventario, conserva los volúmenes y aplica los scripts idempotentes de Producto e Inventario; luego reconstruye los servicios afectados:

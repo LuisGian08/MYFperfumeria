@@ -6,6 +6,7 @@
   <meta name="description" content="MYF Perfumes: descubre fragancias, notas olfativas y presentaciones para tu estilo.">
   <title>MYF Perfumes | Tienda</title>
   <link rel="stylesheet" href="store.css">
+  <link rel="stylesheet" href="password-recovery.css">
 </head>
 <body>
 
@@ -92,7 +93,7 @@
         <p class="account-hint">Ingresa con el usuario y la contrase&ntilde;a de tu cuenta de cliente.</p>
         <label>Usuario<input id="clientUsername" autocomplete="username" required maxlength="32"></label>
         <label>Contrase&ntilde;a<input id="clientPassword" type="password" autocomplete="current-password" required></label>
-        <button class="btn primary full" type="submit">Ingresar a la tienda</button><p class="form-message" id="clientLoginMsg"></p>
+        <button class="btn primary full" type="submit">Ingresar a la tienda</button><button class="password-recovery-link" type="button" data-open-password-recovery>¿Olvidaste tu contraseña?</button><p class="form-message" id="clientLoginMsg"></p>
       </form>
       <form id="clientRegisterForm" hidden>
         <div class="form-grid">
@@ -328,6 +329,7 @@
 <div class="toast" id="toast"></div>
 <script src="runtime-config.js"></script>
 <script src="numeric-inputs.js"></script>
+<script src="password-recovery.js"></script>
 <script src="store.js"></script>
 </body>
 </html>

@@ -63,6 +63,33 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'dbo.PasswordResetCode', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PasswordResetCode (
+        Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PasswordResetCode PRIMARY KEY,
+        UsuarioId BIGINT NOT NULL,
+        CodeHash NVARCHAR(100) NOT NULL,
+        FechaCreacion DATETIMEOFFSET(7) NOT NULL,
+        ExpiraEn DATETIMEOFFSET(7) NOT NULL,
+        UsadoEn DATETIMEOFFSET(7) NULL,
+        Intentos INT NOT NULL CONSTRAINT DF_PasswordResetCode_Intentos DEFAULT 0,
+        CONSTRAINT FK_PasswordResetCode_Usuario FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuario(Id)
+    );
+END;
+
+IF OBJECT_ID(N'dbo.PasswordResetCode', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM sys.indexes
+       WHERE object_id = OBJECT_ID(N'dbo.PasswordResetCode')
+         AND name = N'IX_PasswordResetCode_Usuario_Activo'
+   )
+BEGIN
+    CREATE INDEX IX_PasswordResetCode_Usuario_Activo
+        ON dbo.PasswordResetCode(UsuarioId, UsadoEn, FechaCreacion DESC);
+END;
+GO
+
 IF EXISTS (
     SELECT Telefono
     FROM dbo.Usuario

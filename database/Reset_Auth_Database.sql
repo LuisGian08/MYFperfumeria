@@ -39,6 +39,18 @@ CREATE TABLE dbo.UsuarioRol (
     CONSTRAINT FK_UsuarioRol_Usuario FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuario(Id),
     CONSTRAINT FK_UsuarioRol_Rol FOREIGN KEY (RolId) REFERENCES dbo.Rol(Id)
 );
+CREATE TABLE dbo.PasswordResetCode (
+    Id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PasswordResetCode PRIMARY KEY,
+    UsuarioId BIGINT NOT NULL,
+    CodeHash NVARCHAR(100) NOT NULL,
+    FechaCreacion DATETIMEOFFSET(7) NOT NULL,
+    ExpiraEn DATETIMEOFFSET(7) NOT NULL,
+    UsadoEn DATETIMEOFFSET(7) NULL,
+    Intentos INT NOT NULL CONSTRAINT DF_PasswordResetCode_Intentos DEFAULT 0,
+    CONSTRAINT FK_PasswordResetCode_Usuario FOREIGN KEY (UsuarioId) REFERENCES dbo.Usuario(Id)
+);
+CREATE INDEX IX_PasswordResetCode_Usuario_Activo
+    ON dbo.PasswordResetCode(UsuarioId, UsadoEn, FechaCreacion DESC);
 GO
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;

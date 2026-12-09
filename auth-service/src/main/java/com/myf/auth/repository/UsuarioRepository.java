@@ -15,6 +15,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario,Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Usuario u where lower(u.correo) = lower(:login)")
     Optional<Usuario> findForAuthenticationByCorreo(@Param("login") String login);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Usuario u where lower(u.correo) = lower(:correo)")
+    Optional<Usuario> findForPasswordRecoveryByCorreo(@Param("correo") String correo);
     Optional<Usuario> findByDni(String dni);
     boolean existsByUsuarioIgnoreCase(String usuario);
     boolean existsByCorreoIgnoreCase(String correo);
