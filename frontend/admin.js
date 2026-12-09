@@ -33,7 +33,8 @@ let categories = [];
 let orders = [];
 let inventorySort = { key: null, direction: 'desc' };
 let inventoryFocusProductId = null;
-let dashboardDailyRows = [];
+let dashboardDailyRows = null;
+let dashboardPurchaseRows = null;
 let purchaseItems = [];
 
 const atomizerPurchaseOptions = [
@@ -283,6 +284,16 @@ document.querySelectorAll('[data-tab-jump]').forEach(b => {
 });
 
 const notificationsControl = document.querySelector('.notifications-control');
+const sidebarStoreLink = document.querySelector('.sidebar-store-link');
+if (sidebarStoreLink) {
+  const storeShortcut = sidebarStoreLink.cloneNode(true);
+  storeShortcut.className = 'topbar-store-link';
+  storeShortcut.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-1.5-6h-15L3 10Zm2 0v10h14V10M9 20v-6h6v6"/></svg>';
+  storeShortcut.setAttribute('aria-label', 'Abrir tienda');
+  storeShortcut.setAttribute('title', 'Abrir tienda');
+  sidebarStoreLink.remove();
+  document.querySelector('.topbar-actions')?.prepend(storeShortcut);
+}
 $('notificationsButton').onclick = () => {
   const panel = $('notificationsPanel');
   panel.hidden = !panel.hidden;
@@ -1823,334 +1834,233 @@ $('saleForm').onsubmit =
 // PEDIDOS
 // ======================================================
 
-async function loadOrders() {
+let activeProofSale = null;
 
+function ensureOrderModals() {
+  if ($('proofModal')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal order-modal" id="proofModal" aria-hidden="true">
+      <section class="modal-card proof-modal-card" role="dialog" aria-modal="true" aria-labelledby="proofModalTitle">
+        <button class="close" type="button" data-close-order-modal aria-label="Cerrar">×</button>
+        <small>Revisión de pago</small>
+        <h2 id="proofModalTitle">Comprobante</h2>
+        <p id="proofModalOrder"></p>
+        <img id="proofModalImage" class="proof-modal-image" alt="Comprobante de pago del pedido">
+        <div class="order-modal-actions">
+          <button class="primary" id="confirmProofPayment" type="button">Confirmar pago</button>
+          <a class="order-whatsapp-button" id="proofWhatsApp" target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a>
+        </div>
+      </section>
+    </div>
+    <div class="modal order-modal" id="voucherModal" aria-hidden="true">
+      <section class="modal-card voucher-modal-card" role="dialog" aria-modal="true" aria-labelledby="voucherModalTitle">
+        <button class="close" type="button" data-close-order-modal aria-label="Cerrar">×</button>
+        <small>MYF Perfumes</small>
+        <h2 id="voucherModalTitle">Voucher de venta</h2>
+        <div id="orderVoucherPreview"></div>
+      </section>
+    </div>
+  `);
+  document.querySelectorAll('[data-close-order-modal]').forEach(button => {
+    button.addEventListener('click', () => closeOrderModal(button.closest('.order-modal')));
+  });
+  document.querySelectorAll('.order-modal').forEach(modal => {
+    modal.addEventListener('click', event => {
+      if (event.target === modal) closeOrderModal(modal);
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      document.querySelectorAll('.order-modal.open').forEach(closeOrderModal);
+    }
+  });
+  $('confirmProofPayment').onclick = () => {
+    if (activeProofSale) confirmOrderPayment(activeProofSale.id);
+  };
+}
+
+function closeOrderModal(modal) {
+  if (!modal) return;
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+function openProofModal(sale, client) {
+  ensureOrderModals();
+  activeProofSale = sale;
+  $('proofModalOrder').textContent = `${sale.numeroVenta} · ${money(sale.total)}`;
+  $('proofModalImage').src = assetUrl(sale.comprobanteUrl);
+  $('proofModalImage').alt = `Comprobante de pago del pedido ${sale.numeroVenta}`;
+  const canConfirm = String(sale.estadoPago || '').toUpperCase() !== 'PAGADO'
+      && String(sale.estado || '').toUpperCase() !== 'CANCELADO';
+  $('confirmProofPayment').hidden = !canConfirm;
+  $('confirmProofPayment').disabled = false;
+  const phone = String(client?.telefono || '').replace(/\D/g, '');
+  const whatsapp = $('proofWhatsApp');
+  if (phone.length === 9) {
+    const text = `Hola, te escribimos de MYF Perfumes respecto a tu pedido ${sale.numeroVenta}.`;
+    whatsapp.href = `https://wa.me/51${phone}?text=${encodeURIComponent(text)}`;
+    whatsapp.hidden = false;
+  } else {
+    whatsapp.removeAttribute('href');
+    whatsapp.hidden = true;
+  }
+  $('proofModal').classList.add('open');
+  $('proofModal').setAttribute('aria-hidden', 'false');
+}
+
+function openVoucherModal(sale) {
+  ensureOrderModals();
+  const paymentState = String(sale.estadoPago || (String(sale.canal || '').toUpperCase() === 'ADMIN' ? 'PAGADO' : 'PENDIENTE')).toUpperCase();
+  const paymentLabel = paymentState === 'PAGADO' ? 'PAGO CONFIRMADO' : 'PAGO PENDIENTE';
+  const totalLabel = paymentState === 'PAGADO' ? 'Total pagado' : 'Total de venta';
+  const itemRows = (sale.detalles || []).map(item => `
+    <tr>
+      <td>${escapeHtml(item.nombreProducto)}<small>${escapeHtml(item.tipoPresentacion)} · ${Number(item.volumenMl || 0)} ml</small></td>
+      <td>${Number(item.cantidad || 0)}</td>
+      <td>${money(item.precioUnitario)}</td>
+      <td>${money(item.subtotal)}</td>
+    </tr>
+  `).join('');
+  const customer = [sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ');
+  $('orderVoucherPreview').innerHTML = `
+    <article class="order-voucher-preview">
+      <div class="order-voucher-heading"><div><strong>MYF Perfumes</strong><small>Voucher de venta</small></div><b>${paymentLabel}</b></div>
+      <h3>Pedido ${escapeHtml(sale.numeroVenta || `#${sale.id}`)}</h3>
+      <p><b>Fecha:</b> ${escapeHtml(new Date(sale.fechaVenta).toLocaleString())}</p>
+      <p><b>Cliente:</b> ${escapeHtml(customer || 'Venta administrativa')}</p>
+      <p><b>Método de pago:</b> ${escapeHtml(sale.metodoPago || '—')}</p>
+      <p><b>Estado:</b> ${escapeHtml(sale.estado || '—')}</p>
+      <p><b>Entrega:</b> ${escapeHtml(sale.tipoEntrega || '—')}</p>
+      ${sale.direccionEntrega ? `<p><b>Dirección:</b> ${escapeHtml(sale.direccionEntrega)}</p>` : ''}
+      <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${itemRows}</tbody></table></div>
+      <div class="order-voucher-total"><span>Subtotal ${money(sale.subtotal)}</span><span>Descuento ${money(sale.descuento)}</span><strong>${totalLabel} ${money(sale.total)}</strong></div>
+    </article>
+  `;
+  $('voucherModal').classList.add('open');
+  $('voucherModal').setAttribute('aria-hidden', 'false');
+}
+
+async function confirmOrderPayment(id) {
+  const button = $('confirmProofPayment');
+  button.disabled = true;
   try {
+    await req(`/api/ventas/${id}/pago/confirmar`, { method: 'PUT' });
+    closeOrderModal($('proofModal'));
+    activeProofSale = null;
+    toast('Pago confirmado; el pedido pasó a confirmado');
+    await Promise.all([loadOrders(), loadDashboard()]);
+  } catch (e) {
+    toast(e.message);
+    button.disabled = false;
+  }
+}
 
+ensureOrderModals();
+
+async function loadOrders() {
+  try {
     const [sales, authClients] = await Promise.all([
       req('/api/ventas'),
       req('/api/clientes')
     ]);
-    orders = sales;
-    const clientsById = new Map(authClients.map(client => [Number(client.id), client]));
+    orders = Array.isArray(sales) ? sales : [];
+    const clientsById = new Map((Array.isArray(authClients) ? authClients : [])
+        .map(client => [Number(client.id), client]));
 
-    $('ordersList').innerHTML = orders.map(v => {
-
-      const tipoEntrega =
-          v.tipoEntrega ||
-          (v.canal === 'ADMIN' ? 'VENTA DIRECTA' : 'RECOJO');
-
-      const estadoPago =
-          v.estadoPago ||
-          (v.canal === 'ADMIN' ? 'PAGADO' : 'PENDIENTE');
-      const authClient = v.usuarioId ? clientsById.get(Number(v.usuarioId)) : null;
-      const customerName = [v.clienteNombre, v.clienteApellido].filter(Boolean).join(' ');
-      const customerSummary = v.clienteDni
-          ? `${escapeHtml(customerName)} · DNI ${escapeHtml(v.clienteDni)}${v.clienteCorreo ? ` · ${escapeHtml(v.clienteCorreo)}` : ''}`
-          : authClient
-              ? `${escapeHtml(authClient.nombre)} ${escapeHtml(authClient.apellido)} · ${escapeHtml(authClient.correo)}`
-              : (v.usuarioId ? `Usuario #${escapeHtml(v.usuarioId)}` : 'Venta directa');
-      const customerAddress = v.clienteDireccion
-          ? `<div><small>Dirección del cliente</small><div>${escapeHtml(v.clienteDireccion)}</div></div>`
+    $('ordersList').innerHTML = orders.map(sale => {
+      const channel = String(sale.canal || '').toUpperCase();
+      const isAdminSale = channel === 'ADMIN';
+      const state = String(sale.estado || '').toUpperCase();
+      const paymentState = String(sale.estadoPago || (isAdminSale ? 'PAGADO' : 'PENDIENTE')).toUpperCase();
+      const client = sale.usuarioId ? clientsById.get(Number(sale.usuarioId)) : null;
+      const customerName = [sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ');
+      const customerSummary = sale.clienteDni
+          ? `${escapeHtml(customerName)} · DNI ${escapeHtml(sale.clienteDni)}${sale.clienteCorreo ? ` · ${escapeHtml(sale.clienteCorreo)}` : ''}`
+          : client
+              ? `${escapeHtml(client.nombre)} ${escapeHtml(client.apellido)} · ${escapeHtml(client.correo)}`
+              : (sale.usuarioId ? `Usuario #${escapeHtml(sale.usuarioId)}` : 'Venta directa');
+      const customerAddress = sale.clienteDireccion
+          ? `<p><small>Dirección</small><br>${escapeHtml(sale.clienteDireccion)}</p>`
           : '';
-
-
-      // ======================================================
-      // COMPROBANTE DE PAGO
-      // ======================================================
-
-      let comprobanteHtml = `
-        <span style="color:#777;">
-          Sin comprobante
-        </span>
-      `;
-
-      if (v.comprobanteUrl) {
-
-        const comprobanteUrl =
-            assetUrl(v.comprobanteUrl);
-
-        comprobanteHtml = `
-          <a
-            href="${comprobanteUrl}"
-            target="_blank"
-            rel="noopener noreferrer"
-            style="
-              display:inline-block;
-              margin-top:5px;
-              padding:7px 12px;
-              border-radius:7px;
-              background:#1662A0;
-              color:white;
-              text-decoration:none;
-              font-size:13px;
-              font-weight:700;
-            "
-          >
-            Ver comprobante
-          </a>
-        `;
-      }
-
-
+      const shippingState = ['ENVIANDO', 'PREPARANDO', 'LISTO'].includes(state)
+          || (isAdminSale && state === 'REGISTRADA');
+      const displayedState = isAdminSale && state === 'REGISTRADA' ? 'ENVIANDO' : state;
+      const stateActions = state === 'CONFIRMADO' && paymentState === 'PAGADO'
+          ? [['ENVIANDO', 'Marcar enviando'], ['CANCELADO', 'Cancelar']]
+          : state === 'CONFIRMADO'
+              ? []
+          : shippingState
+              ? [['ENTREGADO', 'Marcar entregado'], ['CANCELADO', 'Cancelar']]
+              : [];
+      const proofButton = !isAdminSale && sale.comprobanteUrl
+          ? `<button class="order-document-button" type="button" data-show-proof="${Number(sale.id)}">Ver comprobante</button>`
+          : (!isAdminSale && !sale.comprobanteUrl ? '<span class="order-no-proof">Sin comprobante</span>' : '');
+      const voucherButton = isAdminSale || paymentState === 'PAGADO'
+          ? `<button class="order-document-button" type="button" data-show-voucher="${Number(sale.id)}">Ver voucher</button>`
+          : '';
       return `
-
-        <div class="order-card">
-
-          <div>
-
-            <h4>
-              ${v.numeroVenta}
-              ·
-              ${money(v.total)}
-            </h4>
-
-            <small>
-              ${new Date(v.fechaVenta).toLocaleString()}
-              ·
-              ${v.canal}
-            </small>
-
-
-            <div style="margin-top:10px; line-height:1.8;">
-
-              <div>
-                <strong>Entrega:</strong>
-                ${escapeHtml(tipoEntrega)}
-              </div>
-
-              ${v.direccionEntrega ? `<div><strong>Dirección de entrega:</strong> ${escapeHtml(v.direccionEntrega)}</div>` : ''}
-
-              <div>
-                <strong>Método de pago:</strong>
-                ${v.metodoPago}
-              </div>
-
-              <div>
-
-                <strong>Estado de pago:</strong>
-
-                <span style="
-                  font-weight:700;
-                  ${
-          estadoPago === 'PAGADO'
-              ? 'color:#18864b;'
-              : 'color:#d97706;'
-      }
-                ">
-                  ${estadoPago}
-                </span>
-
-              </div>
-
-
-              <div style="margin-top:5px;">
-
-                <strong>Comprobante:</strong>
-
-                <div>
-                  ${comprobanteHtml}
-                </div>
-
-              </div>
-
-            </div>
-
-
-            <div class="order-items">
-
-              ${
-          (v.detalles || [])
-              .map(d => `
-                      ${d.nombreProducto}
-                      ·
-                      ${d.tipoPresentacion}
-                      ${Number(d.volumenMl || 0)} ml
-                      ×
-                      ${d.cantidad}
-                    `)
-              .join('<br>')
-      }
-
-            </div>
-
+        <article class="order-card">
+          <div class="order-summary">
+            <h4>${escapeHtml(sale.numeroVenta)} · ${money(sale.total)}</h4>
+            <small>${escapeHtml(new Date(sale.fechaVenta).toLocaleString())} · ${escapeHtml(channel)}</small>
+            <p><b>Entrega:</b> ${escapeHtml(sale.tipoEntrega || (isAdminSale ? 'VENTA DIRECTA' : 'RECOJO'))}</p>
+            ${sale.direccionEntrega ? `<p><b>Dirección de entrega:</b> ${escapeHtml(sale.direccionEntrega)}</p>` : ''}
+            <p><b>Método de pago:</b> ${escapeHtml(sale.metodoPago || '—')}</p>
+            <p><b>Pago:</b> <span class="order-payment-state ${paymentState === 'PAGADO' ? 'paid' : 'pending'}">${escapeHtml(paymentState)}</span></p>
+            <div class="order-document-actions">${proofButton}${voucherButton}</div>
+            <div class="order-items">${(sale.detalles || []).map(item => `
+              ${escapeHtml(item.nombreProducto)} · ${escapeHtml(item.tipoPresentacion)} ${Number(item.volumenMl || 0)} ml × ${Number(item.cantidad || 0)}
+            `).join('<br>')}</div>
           </div>
-
-
-          <div>
-
+          <div class="order-customer">
             <small>Cliente</small>
-
-            <div>
-              ${customerSummary}
-            </div>
+            <div>${customerSummary}</div>
             ${customerAddress}
-
           </div>
-
-
-          <div>
-
-            <small>
-              Estado del pago
-            </small>
-
-            <select
-              data-payment-state="${v.id}"
-              ${v.estado === 'CANCELADO' ? 'disabled' : ''}
-            >
-
-              <option
-                value="PENDIENTE"
-                ${estadoPago === 'PENDIENTE' ? 'selected' : ''}
-              >
-                PENDIENTE
-              </option>
-
-              <option
-                value="PAGADO"
-                ${estadoPago === 'PAGADO' ? 'selected' : ''}
-              >
-                PAGADO
-              </option>
-
-            </select>
-
+          <div class="order-state-actions">
+            <small>Estado del pedido</small>
+            <strong class="order-current-state">${escapeHtml(displayedState)}</strong>
+            <div class="order-state-buttons">${stateActions.map(([next, label]) => `
+              <button class="order-state-button ${next === 'CANCELADO' ? 'cancel' : ''}" type="button"
+                data-order-state="${Number(sale.id)}" data-next-state="${next}">${label}</button>
+            `).join('') || '<span class="order-terminal-state">Sin acciones pendientes</span>'}</div>
           </div>
-
-
-          <div>
-
-            <small>
-              Estado del pedido
-            </small>
-
-            <select data-order-state="${v.id}">
-
-              ${
-          [
-            'PENDIENTE',
-            'CONFIRMADO',
-            'PREPARANDO',
-            'LISTO',
-            'ENTREGADO',
-            'REGISTRADA',
-            'CANCELADO'
-          ]
-              .map(s => `
-                      <option
-                        value="${s}"
-                        ${v.estado === s ? 'selected' : ''}
-                      >
-                        ${s}
-                      </option>
-                    `)
-              .join('')
-      }
-
-            </select>
-
-          </div>
-
-        </div>
-
+        </article>
       `;
-
     }).join('') || 'Sin pedidos';
 
-
-    document
-        .querySelectorAll('[data-order-state]')
-        .forEach(s => {
-
-          s.onchange = () =>
-              changeOrder(
-                  Number(s.dataset.orderState),
-                  s.value
-              );
-
-        });
-
-
-    document
-        .querySelectorAll('[data-payment-state]')
-        .forEach(s => {
-
-          s.onchange = () =>
-              changePaymentStatus(
-                  Number(s.dataset.paymentState),
-                  s.value
-              );
-
-        });
-
-
+    $('ordersList').onclick = event => {
+      const button = event.target.closest('button[data-order-state], button[data-show-proof], button[data-show-voucher]');
+      if (!button) return;
+      const saleId = Number(button.dataset.orderState || button.dataset.showProof || button.dataset.showVoucher);
+      const sale = orders.find(item => Number(item.id) === saleId);
+      if (!sale) return;
+      if (button.hasAttribute('data-show-proof')) {
+        openProofModal(sale, clientsById.get(Number(sale.usuarioId)));
+      } else if (button.hasAttribute('data-show-voucher')) {
+        openVoucherModal(sale);
+      } else {
+        changeOrder(saleId, button.dataset.nextState);
+      }
+    };
   } catch (e) {
-
     toast(e.message);
-
-  }
-}
-async function changePaymentStatus(id, estadoPago) {
-
-  try {
-
-    await req(
-        `/api/ventas/${id}/pago`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            estadoPago: estadoPago
-          })
-        }
-    );
-
-    toast(
-        estadoPago === 'PAGADO'
-            ? 'Pago marcado como PAGADO'
-            : 'Pago marcado como PENDIENTE'
-    );
-
-    await loadOrders();
-
-  } catch (e) {
-
-    toast(e.message);
-
-    await loadOrders();
-
   }
 }
 async function changeOrder(
     id,
     state
 ) {
-
+  if (state === 'CANCELADO' && !window.confirm('¿Confirmas cancelar este pedido? El stock se reintegrará.')) return;
   try {
-
-    await req(
-        `/api/ventas/${id}/estado`,
-        {
-          method: 'PUT',
-
-          body: JSON.stringify({
-            estado: state
-          })
-        }
-    );
-
-
-    toast(
-        'Estado actualizado'
-    );
-
-
-    loadOrders();
-    loadInventory();
-
-
+    await req(`/api/ventas/${id}/estado`, {
+      method: 'PUT',
+      body: JSON.stringify({ estado: state })
+    });
+    toast('Estado actualizado');
+    await Promise.all([loadOrders(), loadInventory(), loadDashboard()]);
   } catch (e) {
-
     toast(e.message);
   }
 }
@@ -2502,25 +2412,33 @@ function statsHtml(d) {
 
 async function loadDashboard() {
   const endpoints = [
-    '/api/reportes/dashboard', '/api/inventario', '/api/alertas',
-    '/api/admin/productos', '/api/ventas', '/api/reportes/ventas'
+    '/api/inventario', '/api/alertas', '/api/admin/productos',
+    '/api/ventas', '/api/inventario/pedidos'
   ];
   const results = await Promise.allSettled(endpoints.map(path => req(path)));
   const data = results.map(result => result.status === 'fulfilled' ? result.value : null);
-  const [dash, inv, alerts, catalog, sales, daily] = data;
+  const [inv, alerts, catalog, sales, purchases] = data;
   const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
   const list = value => Array.isArray(value) ? value : [];
   const inventory = list(inv);
   const alertRows = list(alerts);
   const productRows = list(catalog);
   const saleRows = list(sales);
+  const purchaseRows = list(purchases);
   const pendingAlerts = alertRows.filter(a => !['ATENDIDA', 'RESUELTA', 'CERRADA'].includes(String(a.estado || '').toUpperCase())).length;
-  const pendingOrders = saleRows.filter(v => ['PENDIENTE', 'CONFIRMADO', 'PREPARANDO', 'LISTO'].includes(String(v.estado || '').toUpperCase())).length;
+  const pendingOrders = saleRows.filter(v => ['PENDIENTE', 'CONFIRMADO', 'ENVIANDO', 'PREPARANDO', 'LISTO', 'REGISTRADA'].includes(String(v.estado || '').toUpperCase())).length;
   const metric = (available, value) => available ? value : '—';
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todaySales = saleRows.filter(sale => String(sale.fechaVenta || '').slice(0, 10) === todayKey
+      && String(sale.estado || '').toUpperCase() !== 'CANCELADO');
+  const todayIncome = todaySales
+      .filter(sale => String(sale.estadoPago || '').toUpperCase() === 'PAGADO')
+      .reduce((total, sale) => total + Number(sale.total || 0), 0);
 
   $('dashboardStats').innerHTML = `
-    <div class="stat"><small>Ventas hoy</small><strong>${metric(!!dash, Number(dash?.ventasHoy || 0))}</strong></div>
-    <div class="stat"><small>Ingresos hoy</small><strong>${metric(!!dash, dash ? money(dash.ingresosHoy) : '—')}</strong></div>
+    <div class="stat"><small>Ventas hoy</small><strong>${metric(!!sales, todaySales.length)}</strong></div>
+    <div class="stat"><small>Ingresos hoy</small><strong>${metric(!!sales, sales ? money(todayIncome) : '—')}</strong></div>
     <div class="stat"><small>Pedidos pendientes</small><strong>${metric(!!sales, pendingOrders)}</strong></div>
     <div class="stat"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></div>
   `;
@@ -2547,7 +2465,10 @@ async function loadDashboard() {
   }
   else $('dashboardAlerts').innerHTML = unavailable;
 
-  dashboardDailyRows = results[5].status === 'fulfilled' ? list(daily) : null;
+  dashboardDailyRows = results[3].status === 'fulfilled'
+      ? buildDashboardDailyRows(saleRows)
+      : null;
+  dashboardPurchaseRows = results[4].status === 'fulfilled' ? purchaseRows : null;
   $('dailySalesRange').onchange = renderDashboardCharts;
   renderDashboardCharts();
   $('reloadDashboard').onclick = loadDashboard;
@@ -2556,34 +2477,72 @@ async function loadDashboard() {
   if (failures) toast(`${failures} sección(es) del dashboard no pudieron cargar`);
 }
 
+function buildDashboardDailyRows(sales) {
+  const daily = new Map();
+  sales.forEach(sale => {
+    const date = String(sale.fechaVenta || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || String(sale.estado || '').toUpperCase() === 'CANCELADO') return;
+    const row = daily.get(date) || { fecha: date, cantidadVentas: 0, totalVentas: 0 };
+    row.cantidadVentas += 1;
+    if (String(sale.estadoPago || '').toUpperCase() === 'PAGADO') row.totalVentas += Number(sale.total || 0);
+    daily.set(date, row);
+  });
+  return [...daily.values()];
+}
+
 function renderDashboardCharts() {
   const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
   if (dashboardDailyRows === null) {
     $('dailySalesChart').innerHTML = unavailable;
     $('dailyRevenueChart').innerHTML = unavailable;
-    return;
+  }
+  if (dashboardDailyRows !== null) {
+    const days = Number($('dailySalesRange').value || 7);
+    const byDate = new Map(dashboardDailyRows.map(row => [String(row.fecha || '').slice(0, 10), row]));
+    const today = new Date();
+    const rows = [];
+    for (let offset = days - 1; offset >= 0; offset--) {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const report = byDate.get(dateKey) || {};
+      rows.push({
+        dateKey,
+        label: date.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }),
+        sales: Number(report.cantidadVentas || 0),
+        revenue: Number(report.totalVentas || 0)
+      });
+    }
+
+    $('dailySalesChart').innerHTML = dashboardChartSvg(rows, 'sales', '#bb8b43', 'Ventas diarias') +
+      (rows.some(row => row.sales > 0) ? '' : '<p class="chart-empty">Sin ventas registradas en este periodo.</p>');
+    $('dailyRevenueChart').innerHTML = dashboardChartSvg(rows, 'revenue', '#14233e', 'Ingresos diarios', true) +
+      (rows.some(row => row.revenue > 0) ? '' : '<p class="chart-empty">Sin ingresos confirmados en este periodo.</p>');
   }
 
+  if (dashboardPurchaseRows === null) {
+    $('dailyCostChart').innerHTML = unavailable;
+    return;
+  }
   const days = Number($('dailySalesRange').value || 7);
-  const byDate = new Map(dashboardDailyRows.map(row => [String(row.fecha || '').slice(0, 10), row]));
+  const costsByDate = new Map();
+  dashboardPurchaseRows.forEach(purchase => {
+    const date = String(purchase.fechaPedido || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    costsByDate.set(date, (costsByDate.get(date) || 0) + Number(purchase.totalCosto || 0));
+  });
   const today = new Date();
-  const rows = [];
+  const costRows = [];
   for (let offset = days - 1; offset >= 0; offset--) {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
     const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const report = byDate.get(dateKey) || {};
-    rows.push({
+    costRows.push({
       dateKey,
       label: date.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }),
-      sales: Number(report.cantidadVentas || 0),
-      revenue: Number(report.totalVentas || 0)
+      cost: costsByDate.get(dateKey) || 0
     });
   }
-
-  $('dailySalesChart').innerHTML = dashboardChartSvg(rows, 'sales', '#bb8b43', 'Ventas diarias') +
-    (rows.some(row => row.sales > 0) ? '' : '<p class="chart-empty">Sin ventas registradas en este periodo.</p>');
-  $('dailyRevenueChart').innerHTML = dashboardChartSvg(rows, 'revenue', '#14233e', 'Ingresos diarios', true) +
-    (rows.some(row => row.revenue > 0) ? '' : '<p class="chart-empty">Sin ingresos registrados en este periodo.</p>');
+  $('dailyCostChart').innerHTML = dashboardChartSvg(costRows, 'cost', '#2b8061', 'Costos de pedidos', true) +
+    (costRows.some(row => row.cost > 0) ? '' : '<p class="chart-empty">Sin costos registrados en este periodo.</p>');
 }
 
 function dashboardChartSvg(rows, key, color, title, isCurrency = false) {

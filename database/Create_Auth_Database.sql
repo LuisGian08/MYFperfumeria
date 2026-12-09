@@ -62,3 +62,28 @@ BEGIN
     );
 END;
 GO
+
+IF EXISTS (
+    SELECT Telefono
+    FROM dbo.Usuario
+    WHERE Telefono IS NOT NULL AND Telefono <> N''
+    GROUP BY Telefono
+    HAVING COUNT(*) > 1
+)
+BEGIN
+    ;THROW 51000, 'Hay teléfonos duplicados en dbo.Usuario. Corrígelos antes de activar la unicidad.', 1;
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.Usuario')
+      AND name = N'UX_Usuario_Telefono'
+)
+BEGIN
+    CREATE UNIQUE INDEX UX_Usuario_Telefono
+        ON dbo.Usuario(Telefono)
+        WHERE Telefono IS NOT NULL AND Telefono <> N'';
+END;
+GO

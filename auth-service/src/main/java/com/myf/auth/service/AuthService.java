@@ -84,9 +84,11 @@ public class AuthService {
         String username = request.usuario().trim();
         String email = request.correo().trim().toLowerCase(Locale.ROOT);
         String dni = request.dni().trim();
+        String phone = request.telefono().trim();
         if (users.existsByUsuarioIgnoreCase(username)) throw new IllegalArgumentException("El usuario ya está registrado");
         if (users.existsByCorreoIgnoreCase(email)) throw new IllegalArgumentException("El correo ya está registrado");
         if (users.existsByDni(dni)) throw new IllegalArgumentException("El DNI ya está registrado");
+        if (users.existsByTelefono(phone)) throw new IllegalArgumentException("El teléfono ya está registrado");
 
         Rol clientRole = roles.findByNombreIgnoreCase("CLIENTE")
                 .orElseThrow(() -> new IllegalStateException("No está configurado el rol CLIENTE"));
@@ -95,7 +97,7 @@ public class AuthService {
         user.setApellido(request.apellido().trim());
         user.setDni(dni);
         user.setCorreo(email);
-        user.setTelefono(request.telefono().trim());
+        user.setTelefono(phone);
         user.setDireccion(request.direccion() == null || request.direccion().isBlank() ? null : request.direccion().trim());
         user.setUsuario(username);
         user.setPasswordHash(encoder.encode(request.password()));
@@ -139,6 +141,7 @@ public class AuthService {
         String username = request.usuario().trim();
         String email = request.correo().trim().toLowerCase(Locale.ROOT);
         String dni = request.dni().trim();
+        String phone = request.telefono().trim();
         if (users.findByUsuarioIgnoreCase(username).filter(existing -> !Objects.equals(existing.getId(), userId)).isPresent()) {
             throw new IllegalArgumentException("El usuario ya está registrado");
         }
@@ -148,12 +151,15 @@ public class AuthService {
         if (users.findByDni(dni).filter(existing -> !Objects.equals(existing.getId(), userId)).isPresent()) {
             throw new IllegalArgumentException("El DNI ya está registrado");
         }
+        if (users.existsByTelefonoAndIdNot(phone, userId)) {
+            throw new IllegalArgumentException("El teléfono ya está registrado");
+        }
 
         user.setNombre(request.nombre().trim());
         user.setApellido(request.apellido().trim());
         user.setDni(dni);
         user.setCorreo(email);
-        user.setTelefono(request.telefono().trim());
+        user.setTelefono(phone);
         user.setDireccion(request.direccion() == null || request.direccion().isBlank() ? null : request.direccion().trim());
         user.setUsuario(username);
         return response(users.save(user));

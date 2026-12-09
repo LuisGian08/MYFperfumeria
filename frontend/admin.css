@@ -151,3 +151,50 @@
   .login-card{padding:28px 22px}
   .login-card h1{font-size:clamp(36px,12vw,44px)}
 }
+
+.dashboard-charts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.topbar-store-link{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--navy);text-decoration:none}
+.topbar-store-link:hover{background:#f4f6f9}
+.topbar-store-link svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.topbar-store-link:focus-visible,.order-document-button:focus-visible,.order-state-button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.order-card{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(220px,.8fr);align-items:start}
+.order-summary p,.order-customer p{margin:8px 0;color:#59606d}
+.order-payment-state{font-weight:700}
+.order-payment-state.paid{color:var(--green)}
+.order-payment-state.pending{color:var(--amber)}
+.order-document-actions,.order-state-buttons,.order-modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.order-document-actions{margin-top:10px}
+.order-document-button,.order-state-button,.order-whatsapp-button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--navy);font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.order-document-button:hover,.order-state-button:hover{background:#f4f6f9}
+.order-state-actions{display:grid;gap:8px}
+.order-current-state{font-size:15px;color:var(--navy)}
+.order-state-button{background:var(--navy);border-color:var(--navy);color:#fff}
+.order-state-button:hover{background:var(--navy2);color:#fff}
+.order-state-button.cancel{background:#fff;color:var(--red);border-color:#e4c4c4}
+.order-state-button.cancel:hover{background:#fff6f6}
+.order-terminal-state,.order-no-proof{color:var(--muted);font-size:13px}
+.proof-modal-card{width:min(760px,96vw)}
+.proof-modal-card h2,.voucher-modal-card h2{font-size:34px}
+.proof-modal-image{display:block;width:100%;max-height:62vh;margin:16px auto;object-fit:contain;background:#f5f6f8}
+.order-modal-actions{justify-content:flex-end;margin-top:16px}
+.order-modal-actions button{min-height:40px}
+.order-whatsapp-button{background:#168a57;border-color:#168a57;color:#fff}
+.order-whatsapp-button:hover{background:#117447;color:#fff}
+.order-whatsapp-button[hidden]{display:none}
+.voucher-modal-card{width:min(860px,96vw)}
+.order-voucher-preview{padding:22px;border:1px solid var(--line);background:#fff}
+.order-voucher-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--gold)}
+.order-voucher-heading strong,.order-voucher-heading small{display:block}
+.order-voucher-heading strong{font:24px Georgia,serif;color:var(--navy)}
+.order-voucher-heading small{margin-top:5px;color:var(--muted)}
+.order-voucher-heading>b{padding:8px 10px;border:1px solid var(--green);color:var(--green);font-size:12px}
+.order-voucher-preview h3{margin:20px 0 10px;color:var(--navy)}
+.order-voucher-preview p{margin:7px 0;color:#59606d}
+.order-voucher-preview table{margin-top:18px}
+.order-voucher-preview td small{display:block;margin-top:4px;color:var(--muted)}
+.order-voucher-total{display:grid;justify-items:end;gap:7px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.order-voucher-total strong{font-size:18px;color:var(--navy)}
+.decant-assignment button{min-height:36px;padding:8px 10px;font-size:13px;white-space:nowrap}
+@media(min-width:801px) and (max-width:1100px){.dashboard-charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.order-card{grid-template-columns:minmax(0,1fr);gap:12px}.order-state-buttons{align-items:flex-start}.order-voucher-preview{padding:14px}.order-voucher-heading{align-items:flex-start;flex-direction:column}}
+@media(max-width:800px){.dashboard-charts{grid-template-columns:minmax(0,1fr)}}

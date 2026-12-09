@@ -40,3 +40,7 @@ CREATE TABLE dbo.UsuarioRol (
     CONSTRAINT FK_UsuarioRol_Rol FOREIGN KEY (RolId) REFERENCES dbo.Rol(Id)
 );
 GO
+CREATE UNIQUE INDEX UX_Usuario_Telefono
+    ON dbo.Usuario(Telefono)
+    WHERE Telefono IS NOT NULL AND Telefono <> N'';
+GO

@@ -193,6 +193,9 @@ class VentaServiceTest {
         assertThat(venta.getClienteDni()).isEqualTo("12345678");
         assertThat(venta.getClienteCorreo()).isEqualTo("ana@example.com");
         assertThat(venta.getClienteDireccion()).isEqualTo("Ate");
+        assertThat(venta.getCanal()).isEqualTo("ADMIN");
+        assertThat(venta.getEstado()).isEqualTo("ENVIANDO");
+        assertThat(venta.getEstadoPago()).isEqualTo("PAGADO");
         restServer.verify();
     }
 
@@ -200,14 +203,16 @@ class VentaServiceTest {
     void actualizarPagoYComprobantePersisteLaVenta() {
         Venta venta = new Venta();
         ReflectionTestUtils.setField(venta, "id", 101L);
+        venta.setCanal("WEB");
         venta.setEstado("PENDIENTE");
         when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
         when(ventaRepository.save(any(Venta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.cambiarEstadoPago(101L, "pagado");
         service.guardarComprobante(101L, "/comprobantes/pago.jpg");
+        service.cambiarEstadoPago(101L, "pagado");
 
         assertThat(venta.getEstadoPago()).isEqualTo("PAGADO");
+        assertThat(venta.getEstado()).isEqualTo("CONFIRMADO");
         assertThat(venta.getComprobanteUrl()).isEqualTo("/comprobantes/pago.jpg");
         verify(ventaRepository, times(2)).save(venta);
     }
@@ -216,12 +221,13 @@ class VentaServiceTest {
     void pagoInvalidoYComprobanteEnPedidoCanceladoSonRechazados() {
         Venta venta = new Venta();
         ReflectionTestUtils.setField(venta, "id", 101L);
+        venta.setCanal("WEB");
         venta.setEstado("CANCELADO");
         when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
 
         assertThatThrownBy(() -> service.cambiarEstadoPago(101L, "DESCONOCIDO"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Estado de pago inválido");
+                .hasMessage("El pago solo puede confirmarse desde el comprobante");
         assertThatThrownBy(() -> service.cambiarEstadoPago(101L, "PAGADO"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("pedido cancelado");
@@ -233,11 +239,60 @@ class VentaServiceTest {
     }
 
     @Test
+    void noPermiteConfirmarPagoSinComprobante() {
+        Venta venta = new Venta();
+        ReflectionTestUtils.setField(venta, "id", 101L);
+        venta.setCanal("WEB");
+        venta.setEstado("PENDIENTE");
+        when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
+
+        assertThatThrownBy(() -> service.confirmarPago(101L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El pedido no tiene un comprobante para confirmar");
+
+        verify(ventaRepository, never()).save(any(Venta.class));
+    }
+
+    @Test
+    void soloPermiteAvanzarElPedidoPorLasTransicionesDefinidas() {
+        Venta venta = new Venta();
+        ReflectionTestUtils.setField(venta, "id", 101L);
+        venta.setCanal("WEB");
+        venta.setEstado("CONFIRMADO");
+        when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
+        when(ventaRepository.save(any(Venta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.cambiarEstado(101L, "ENVIANDO");
+
+        assertThat(venta.getEstado()).isEqualTo("ENVIANDO");
+        assertThatThrownBy(() -> service.cambiarEstado(101L, "PENDIENTE"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Transición de estado no permitida");
+        verify(ventaRepository, times(1)).save(venta);
+    }
+
+    @Test
+    void noPermiteEnviarPedidoConfirmadoSiElPagoSiguePendiente() {
+        Venta venta = new Venta();
+        ReflectionTestUtils.setField(venta, "id", 101L);
+        venta.setCanal("WEB");
+        venta.setEstado("CONFIRMADO");
+        venta.setEstadoPago("PENDIENTE");
+        when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
+
+        assertThatThrownBy(() -> service.cambiarEstado(101L, "ENVIANDO"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Confirma el pago antes de marcar el pedido como enviando");
+
+        verify(ventaRepository, never()).save(any(Venta.class));
+    }
+
+    @Test
     void reintentarCancelacionTrasReintegroParcialNoDuplicaElPrimerReintegro() {
         Venta venta = new Venta();
         ReflectionTestUtils.setField(venta, "id", 101L);
         venta.setNumeroVenta("V-TEST-101");
-        venta.setEstado("PENDIENTE");
+        venta.setEstado("ENVIANDO");
         venta.addDetalle(detalle(1L, "BOTELLA", 100, 1));
         venta.addDetalle(detalle(2L, "DECANT_10ML", 10, 1));
         when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));

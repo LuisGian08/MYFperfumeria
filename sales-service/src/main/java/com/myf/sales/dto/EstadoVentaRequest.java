@@ -2,7 +2,7 @@ package com.myf.sales.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 public record EstadoVentaRequest(
-        @Schema(description = "Nuevo estado del pedido", example = "CONFIRMADO",
-                allowableValues = {"PENDIENTE", "CONFIRMADO", "PREPARANDO", "LISTO", "ENTREGADO", "CANCELADO", "REGISTRADA"})
+        @Schema(description = "Acción de estado permitida para el estado actual", example = "ENVIANDO",
+                allowableValues = {"ENVIANDO", "ENTREGADO", "CANCELADO"})
         @NotBlank String estado
 ) {}

@@ -149,11 +149,11 @@ public class VentaController {
  // ======================================================
 
  @PutMapping("/{id}/estado")
- @Operation(summary = "Cambiar estado de pedido", description = "Actualiza el estado. Un pedido cancelado no se reactiva automÃ¡ticamente.",
+ @Operation(summary = "Avanzar estado de pedido", description = "Solo permite las transiciones válidas según el estado actual.",
          security = @SecurityRequirement(name = "bearerAuth"),
          requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                  content = @Content(mediaType = "application/json",
-                         examples = @ExampleObject(value = "{\"estado\":\"CONFIRMADO\"}"))))
+                         examples = @ExampleObject(value = "{\"estado\":\"ENVIANDO\"}"))))
  public ResponseEntity<?> estado(
          @PathVariable Long id,
          @Valid @RequestBody EstadoVentaRequest r) {
@@ -184,7 +184,7 @@ public class VentaController {
  // ======================================================
 
  @PutMapping("/{id}/pago")
- @Operation(summary = "Cambiar estado del pago", security = @SecurityRequirement(name = "bearerAuth"))
+ @Operation(summary = "Compatibilidad: confirmar pago desde comprobante", security = @SecurityRequirement(name = "bearerAuth"))
  public ResponseEntity<?> estadoPago(
          @PathVariable Long id,
          @RequestBody Map<String, String> body) {
@@ -224,6 +224,16 @@ public class VentaController {
                            e.getMessage()
                    )
            );
+  }
+ }
+
+ @PutMapping("/{id}/pago/confirmar")
+ @Operation(summary = "Confirmar pago de un pedido con comprobante", security = @SecurityRequirement(name = "bearerAuth"))
+ public ResponseEntity<?> confirmarPago(@PathVariable Long id) {
+  try {
+   return ResponseEntity.ok(service.confirmarPago(id));
+  } catch (Exception e) {
+   return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
   }
  }
 

@@ -74,8 +74,9 @@ public class VentaService {
   }
   v.setTipoEntrega(tipoEntrega);
   v.setDireccionEntrega("DELIVERY".equals(tipoEntrega) && direccionEntrega!=null && !direccionEntrega.isBlank() ? direccionEntrega : null);
-  v.setCanal(checkout?"WEB":(r.canal()==null?"ADMIN":r.canal().toUpperCase()));
-  v.setEstado(checkout?"PENDIENTE":"REGISTRADA");
+  v.setCanal(checkout?"WEB":"ADMIN");
+  v.setEstado(checkout?"PENDIENTE":"ENVIANDO");
+  v.setEstadoPago(checkout?"PENDIENTE":"PAGADO");
   v.setNumeroVenta("V-"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))+"-"+UUID.randomUUID().toString().substring(0,4).toUpperCase());
   v.setSubtotal(subtotal); v.setDescuento(descuento); v.setTotal(subtotal.subtract(descuento));
   for(Prepared x:prepared){
@@ -102,12 +103,20 @@ public class VentaService {
 
  @Transactional
  public Venta cambiarEstado(Long id,String estado){
-  Venta v=obtener(id); String nuevo=estado.toUpperCase();
-  Set<String> permitidos=Set.of("PENDIENTE","CONFIRMADO","PREPARANDO","LISTO","ENTREGADO","CANCELADO","REGISTRADA");
-  if(!permitidos.contains(nuevo)) throw new IllegalArgumentException("Estado de pedido inválido");
-  if("CANCELADO".equals(v.getEstado()) && !"CANCELADO".equals(nuevo)) throw new IllegalArgumentException("Un pedido cancelado no puede reactivarse automáticamente");
-  if("ENTREGADO".equals(v.getEstado()) && "CANCELADO".equals(nuevo)) throw new IllegalArgumentException("Un pedido entregado no puede cancelarse desde este flujo");
-  if("CANCELADO".equals(nuevo)&&!"CANCELADO".equals(v.getEstado())&&!Boolean.TRUE.equals(v.getStockReintegrado())){
+  if(estado==null||estado.isBlank()) throw new IllegalArgumentException("Estado de pedido inválido");
+  Venta v=obtener(id);
+  String nuevo=estado.trim().toUpperCase(Locale.ROOT);
+  String actual=v.getEstado()==null?"":v.getEstado().trim().toUpperCase(Locale.ROOT);
+  if(actual.equals(nuevo)) return v;
+  boolean enEnvio="ENVIANDO".equals(actual)||"PREPARANDO".equals(actual)||"LISTO".equals(actual)
+          ||("ADMIN".equalsIgnoreCase(v.getCanal())&&"REGISTRADA".equals(actual));
+  boolean transicionPermitida=("CONFIRMADO".equals(actual)&&Set.of("ENVIANDO","CANCELADO").contains(nuevo))
+          ||(enEnvio&&Set.of("ENTREGADO","CANCELADO").contains(nuevo));
+  if(!transicionPermitida) throw new IllegalArgumentException("Transición de estado no permitida: "+actual+" -> "+nuevo);
+  if("CONFIRMADO".equals(actual)&&"ENVIANDO".equals(nuevo)&&!"PAGADO".equalsIgnoreCase(v.getEstadoPago())) {
+   throw new IllegalArgumentException("Confirma el pago antes de marcar el pedido como enviando");
+  }
+  if("CANCELADO".equals(nuevo)&&!Boolean.TRUE.equals(v.getStockReintegrado())){
    reintegrarConCompensacion(v);
    v.setStockReintegrado(true); publicarSimple("order.cancelled",Map.of("ventaId",v.getId(),"numeroVenta",v.getNumeroVenta()));
   }
@@ -117,11 +126,27 @@ public class VentaService {
  @Transactional
  public Venta cambiarEstadoPago(Long id, String estadoPago){
   if(estadoPago==null||estadoPago.isBlank()) throw new IllegalArgumentException("Estado de pago inválido");
+  if(!"PAGADO".equalsIgnoreCase(estadoPago.trim())) {
+   throw new IllegalArgumentException("El pago solo puede confirmarse desde el comprobante");
+  }
+  return confirmarPago(id);
+ }
+
+ @Transactional
+ public Venta confirmarPago(Long id){
   Venta venta=obtener(id);
-  String nuevo=estadoPago.toUpperCase(Locale.ROOT);
-  if(!Set.of("PENDIENTE","PAGADO").contains(nuevo)) throw new IllegalArgumentException("Estado de pago inválido");
-  if("CANCELADO".equals(venta.getEstado())) throw new IllegalArgumentException("No se puede modificar el pago de un pedido cancelado");
-  venta.setEstadoPago(nuevo);
+  if(!"WEB".equalsIgnoreCase(venta.getCanal())) throw new IllegalArgumentException("Solo se confirma el pago de pedidos de tienda");
+  if("CANCELADO".equalsIgnoreCase(venta.getEstado())) throw new IllegalArgumentException("No se puede confirmar el pago de un pedido cancelado");
+  if(venta.getComprobanteUrl()==null||venta.getComprobanteUrl().isBlank()) {
+   throw new IllegalArgumentException("El pedido no tiene un comprobante para confirmar");
+  }
+  String estado=venta.getEstado()==null?"":venta.getEstado().trim().toUpperCase(Locale.ROOT);
+  if(!Set.of("PENDIENTE","CONFIRMADO").contains(estado)) {
+   throw new IllegalArgumentException("El pago solo puede confirmarse mientras el pedido está pendiente");
+  }
+  if("PAGADO".equalsIgnoreCase(venta.getEstadoPago())&&"CONFIRMADO".equals(estado)) return venta;
+  venta.setEstadoPago("PAGADO");
+  venta.setEstado("CONFIRMADO");
   return repo.save(venta);
  }
 

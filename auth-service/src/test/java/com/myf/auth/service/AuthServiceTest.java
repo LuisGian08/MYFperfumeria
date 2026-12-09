@@ -75,6 +75,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void registerRejectsPhoneAlreadyUsedByAnotherAccount() {
+        RegisterRequest request = new RegisterRequest("Ana", "Perez", "12345678", "ana@example.com",
+                "987654321", null, "ana123", "clave-segura");
+        when(repository.existsByTelefono("987654321")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.registerClient(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El teléfono ya está registrado");
+
+        verify(repository, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void lookupByDniReturnsRegisteredClientsButNotAdministrators() {
         Usuario client = new Usuario();
         client.setId(42L);
@@ -122,6 +135,22 @@ class AuthServiceTest {
         assertThat(client.getUsuario()).isEqualTo("ana_nueva");
         assertThat(response.token()).isEqualTo("jwt-renovado");
         verify(repository).save(client);
+    }
+
+    @Test
+    void updateClientProfileRejectsPhoneUsedByAnotherAccount() {
+        Usuario client = clientAccount();
+        when(repository.findById(42L)).thenReturn(Optional.of(client));
+        when(passwordEncoder.matches("clave-actual", "hash-actual")).thenReturn(true);
+        when(repository.existsByTelefonoAndIdNot("912345678", 42L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.actualizarPerfil(42L, new ActualizarPerfilRequest(
+                "Ana", "Perez", "12345678", "ana@example.com", "912345678", null,
+                "ana123", "clave-actual")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El teléfono ya está registrado");
+
+        verify(repository, never()).save(any(Usuario.class));
     }
 
     @Test
