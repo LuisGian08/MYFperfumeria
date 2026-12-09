@@ -47,6 +47,7 @@ IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Producto', 
     ALTER TABLE dbo.Producto ADD NotasFondo NVARCHAR(1000) NULL;
 IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Producto', N'CostoBotella') IS NULL
     ALTER TABLE dbo.Producto ADD CostoBotella DECIMAL(12,2) NULL;
+GO
 IF OBJECT_ID(N'dbo.Producto', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name=N'CK_Producto_CostoBotella')
     ALTER TABLE dbo.Producto ADD CONSTRAINT CK_Producto_CostoBotella CHECK (CostoBotella IS NULL OR CostoBotella >= 0);
 IF OBJECT_ID(N'dbo.Categoria', N'U') IS NULL
