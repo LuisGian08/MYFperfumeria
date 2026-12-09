@@ -143,6 +143,30 @@ class JwtGatewayFilterTest {
     }
 
     @Test
+    void passwordRecoveryRequestsArePublicWithoutOpeningOtherRoutes() {
+        JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
+        for (String path : List.of("/api/auth/recuperar-contrasena", "/api/auth/restablecer-contrasena")) {
+            ServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path).build());
+            AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+
+            filter.filter(exchange, next -> {
+                forwarded.set(next);
+                return reactor.core.publisher.Mono.empty();
+            }).block();
+
+            assertThat(forwarded.get()).isNotNull();
+        }
+
+        ServerWebExchange protectedRoute = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/auth/admin/contrasena").build());
+        filter.filter(protectedRoute, next -> {
+            throw new AssertionError("El cambio de contraseña autenticado debe seguir protegido");
+        }).block();
+        assertThat(protectedRoute.getResponse().getStatusCode())
+                .isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
     void clientCanAccessOwnProfileAndGatewaySetsAuthenticatedUserId() {
         JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
         ServerWebExchange exchange = MockServerWebExchange.from(

@@ -27,7 +27,10 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     public JwtGatewayFilter(@Value("${jwt.secret}") String secret){this.key=Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));}
     @Override public Mono<Void> filter(ServerWebExchange exchange,GatewayFilterChain chain){
         String path=exchange.getRequest().getURI().getPath();HttpMethod method=exchange.getRequest().getMethod();
-        if(PUBLIC_PATHS.stream().anyMatch(path::startsWith)) return chain.filter(exchange);
+        boolean publicPasswordRecovery = HttpMethod.POST.equals(method)
+                && (path.equals("/api/auth/recuperar-contrasena")
+                || path.equals("/api/auth/restablecer-contrasena"));
+        if(publicPasswordRecovery || PUBLIC_PATHS.stream().anyMatch(path::startsWith)) return chain.filter(exchange);
         boolean publicProduct = path.equals("/api/productos") || path.matches("/api/productos/\\d+");
         if(HttpMethod.GET.equals(method)&&publicProduct) return chain.filter(exchange);
         boolean publicInventoryAvailability = HttpMethod.GET.equals(method)
