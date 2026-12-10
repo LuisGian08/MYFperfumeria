@@ -152,7 +152,7 @@
   .login-card h1{font-size:clamp(36px,12vw,44px)}
 }
 
-.dashboard-charts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dashboard-charts{grid-template-columns:repeat(2,minmax(0,1fr))}
 .topbar-store-link{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--navy);text-decoration:none}
 .topbar-store-link:hover{background:#f4f6f9}
 .topbar-store-link svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -230,14 +230,9 @@
 .order-voucher-heading strong,.order-voucher-preview h3,.order-voucher-total strong{color:#111}
 .order-voucher-heading small,.order-voucher-preview p,.order-voucher-preview td small,.order-voucher-total span{color:#333}
 .order-voucher-heading>b{border-color:#222;color:#111}
-.voucher-share-note{margin-top:14px!important;font-size:13px!important}
 .voucher-actions{justify-content:flex-end}
 .voucher-actions .order-document-button{font:inherit}
 .order-voucher-preview table,.order-voucher-preview th,.order-voucher-preview td{border-color:#555}
-.sale-phone-field{display:flex;align-items:stretch;gap:8px;margin-top:6px}
-.sale-phone-field input{flex:1;min-width:0;margin:0}
-.sale-phone-field a{display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);color:var(--navy);text-decoration:none}
-.sale-phone-field a[hidden]{display:none}
 @media(max-width:800px){
   .topbar{min-height:86px;height:auto;padding:12px 0;align-items:flex-start}
   .topbar-actions{max-width:60%;gap:8px}
@@ -258,7 +253,7 @@
   #voucherModal,#voucherModal *{visibility:visible!important}
   #voucherModal{position:fixed!important;inset:0!important;display:block!important;padding:0!important;background:#fff!important}
   #voucherModal .voucher-modal-card{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
-  #voucherModal .close,#voucherModal>section>small,#voucherModal h2,#voucherModal .voucher-share-note,#voucherModal .voucher-actions{display:none!important}
+  #voucherModal .close,#voucherModal>section>small,#voucherModal h2,#voucherModal .voucher-actions{display:none!important}
   #voucherModal .order-voucher-preview{padding:0!important;border:0!important}
   #voucherModal .table-wrap{overflow:visible!important}
   #voucherModal .order-voucher-preview,#voucherModal .order-voucher-preview *{color:#000!important;background:#fff!important;border-color:#333!important;box-shadow:none!important}

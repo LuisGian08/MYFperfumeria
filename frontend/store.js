@@ -2201,7 +2201,6 @@ function downloadPurchaseVoucher(sale) {
       <td>${money(item.subtotal)}</td>
     </tr>
   `).join('');
-  const address = sale.direccionEntrega ? `<p><b>Dirección:</b> ${esc(sale.direccionEntrega)}</p>` : '';
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voucher ${esc(sale.numeroVenta)}</title>
 <style>
@@ -2213,8 +2212,6 @@ body{margin:0;padding:32px;background:#fff;color:#111;font:14px Arial,sans-serif
   <p><b>Fecha:</b> ${esc(formatPurchaseDate(sale.fechaVenta || sale.fechaCreacion))}</p>
   <p><b>Cliente:</b> ${esc(`${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim())}</p>
   <p><b>Método de pago:</b> ${esc(sale.metodoPago || '—')}</p>
-  <p><b>Estado del pedido:</b> ${esc(sale.estado || 'PENDIENTE')}</p>
-  <p><b>Entrega:</b> ${esc(sale.tipoEntrega || 'DELIVERY')}</p>${address}
   <table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
   <p><b>Subtotal:</b> ${money(sale.subtotal)}</p>
   <p><b>Descuento:</b> ${money(sale.descuento)}</p>

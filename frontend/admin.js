@@ -1695,7 +1695,6 @@ $('saleClientDni').addEventListener('input', () => {
     $('saleClientEmail').value = '';
     $('saleClientPhone').value = '';
     $('saleClientAddress').value = '';
-    updateSaleCallLink();
     resolvedSaleCustomerDni = '';
   }
   lastSaleCustomerDni = dni;
@@ -1704,20 +1703,6 @@ $('saleClientDni').addEventListener('input', () => {
       ? 'Al salir del campo se buscará el DNI.'
       : 'Ingresa el DNI para buscar un cliente registrado.';
 });
-
-$('saleClientPhone').addEventListener('input', updateSaleCallLink);
-
-function updateSaleCallLink() {
-  const phone = $('saleClientPhone').value.trim();
-  const callLink = $('saleCallClient');
-  if (/^\d{9}$/.test(phone)) {
-    callLink.href = `tel:+51${phone}`;
-    callLink.hidden = false;
-  } else {
-    callLink.removeAttribute('href');
-    callLink.hidden = true;
-  }
-}
 
 $('saleClientDni').addEventListener('blur', async () => {
   const dni = $('saleClientDni').value.trim();
@@ -1735,7 +1720,6 @@ $('saleClientDni').addEventListener('blur', async () => {
     $('saleClientEmail').value = client.correo || '';
     $('saleClientPhone').value = String(client.telefono || '').replace(/\D/g, '').slice(-9);
     $('saleClientAddress').value = client.direccion || '';
-    updateSaleCallLink();
     resolvedSaleCustomerDni = dni;
     status.className = 'customer-lookup found';
     status.textContent = 'Cliente registrado: datos cargados. Puedes corregirlos para esta venta.';
@@ -1744,7 +1728,6 @@ $('saleClientDni').addEventListener('blur', async () => {
     resolvedSaleCustomerDni = '';
     if (error.message.includes('404')) {
       $('saleClientPhone').value = '';
-      updateSaleCallLink();
       status.className = 'customer-lookup not-found';
       status.textContent = 'DNI no registrado. Completa nombre, apellido, correo y celular; dirección es opcional.';
       return;
@@ -1835,7 +1818,6 @@ $('saleForm').onsubmit =
         $('saleForm').reset();
         resolvedSaleCustomerDni = '';
         lastSaleCustomerDni = '';
-        updateSaleCallLink();
         $('saleClientStatus').className = 'customer-lookup';
         $('saleClientStatus').textContent = 'Ingresa el DNI para buscar un cliente registrado.';
 
@@ -1887,10 +1869,8 @@ function ensureOrderModals() {
         <small>MYF Perfumes</small>
         <h2 id="voucherModalTitle">Voucher de venta</h2>
         <div id="orderVoucherPreview"></div>
-        <p class="voucher-share-note">Guarda el voucher como PDF y adjúntalo en WhatsApp para compartirlo.</p>
         <div class="order-modal-actions voucher-actions">
-          <button class="order-document-button" id="printOrderVoucher" type="button">Descargar / imprimir PDF</button>
-          <a class="order-whatsapp-button" id="voucherWhatsApp" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+          <button class="order-document-button" id="printOrderVoucher" type="button">Descargar</button>
         </div>
       </section>
     </div>
@@ -1954,29 +1934,18 @@ function openVoucherModal(sale, client) {
       <td>${money(item.subtotal)}</td>
     </tr>
   `).join('');
-  const customer = [sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ');
-  const phone = String(sale.clienteTelefono || client?.telefono || '').replace(/\D/g, '');
-  const normalizedPhone = phone.length === 9 ? `51${phone}` : phone.startsWith('51') ? phone : '';
-  const whatsapp = $('voucherWhatsApp');
-  if (normalizedPhone) {
-    const text = `Hola, te comparto el voucher de tu pedido ${sale.numeroVenta || `#${sale.id}`} de MYF Perfumes.`;
-    whatsapp.href = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
-    whatsapp.hidden = false;
-  } else {
-    whatsapp.removeAttribute('href');
-    whatsapp.hidden = true;
-  }
+  const customer = [
+    sale.clienteNombre || client?.nombre,
+    sale.clienteApellido || client?.apellido
+  ].filter(Boolean).join(' ');
   $('orderVoucherPreview').innerHTML = `
     <article class="order-voucher-preview">
       <div class="order-voucher-heading"><div><strong>MYF Perfumes</strong><small>Voucher de venta</small></div></div>
       <h3>Pedido ${escapeHtml(sale.numeroVenta || `#${sale.id}`)}</h3>
       <p><b>Fecha:</b> ${escapeHtml(new Date(sale.fechaVenta).toLocaleString())}</p>
-      <p><b>Cliente:</b> ${escapeHtml(customer || 'Venta administrativa')}</p>
+      <p><b>Cliente:</b> ${escapeHtml(customer || 'Cliente')}</p>
       ${sale.clienteTelefono || client?.telefono ? `<p><b>Celular:</b> ${escapeHtml(sale.clienteTelefono || client.telefono)}</p>` : ''}
       <p><b>Método de pago:</b> ${escapeHtml(sale.metodoPago || '—')}</p>
-      <p><b>Estado:</b> ${escapeHtml(sale.estado || '—')}</p>
-      <p><b>Entrega:</b> ${escapeHtml(sale.tipoEntrega || '—')}</p>
-      ${sale.direccionEntrega ? `<p><b>Dirección:</b> ${escapeHtml(sale.direccionEntrega)}</p>` : ''}
       <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${itemRows}</tbody></table></div>
       <div class="order-voucher-total"><span>Subtotal ${money(sale.subtotal)}</span><span>Descuento ${money(sale.descuento)}</span><strong>Total ${money(sale.total)}</strong></div>
     </article>

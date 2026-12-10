@@ -19,33 +19,27 @@
       <button class="password-recovery-submit" type="submit">Validar código</button>
       <button class="password-recovery-secondary" id="recoveryChangeEmail" type="button">Usar otro correo</button>
     </form>
-    <p class="password-recovery-message" id="recoveryMessage" role="status" aria-live="polite"></p>
-  `;
-
-  const resetDialog = document.createElement('dialog');
-  resetDialog.className = 'password-recovery-dialog';
-  resetDialog.setAttribute('aria-labelledby', 'resetPasswordTitle');
-  resetDialog.innerHTML = `
-    <button class="password-recovery-close" type="button" aria-label="Cerrar">&times;</button>
-    <span class="password-recovery-eyebrow">Código validado</span>
-    <h2 id="resetPasswordTitle">Crear contraseña nueva</h2>
-    <form id="recoveryResetForm">
+    <form id="recoveryResetForm" hidden>
       <label>Nueva contraseña<input id="recoveryNewPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
       <label>Confirmar nueva contraseña<input id="recoveryConfirmPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
       <button class="password-recovery-submit" type="submit">Cambiar contraseña</button>
       <button class="password-recovery-secondary" id="recoveryBackToCode" type="button">Volver al código</button>
     </form>
-    <p class="password-recovery-message" id="resetPasswordMessage" role="status" aria-live="polite"></p>
+    <p class="password-recovery-message" id="recoveryMessage" role="status" aria-live="polite"></p>
+    <p class="password-recovery-message" id="resetPasswordMessage" role="status" aria-live="polite" hidden></p>
   `;
-  document.body.append(dialog, resetDialog);
+  document.body.append(dialog);
 
   const requestForm = dialog.querySelector('#recoveryRequestForm');
   const codeForm = dialog.querySelector('#recoveryCodeForm');
+  const title = dialog.querySelector('#recoveryTitle');
+  const intro = dialog.querySelector('.password-recovery-intro');
   const emailInput = dialog.querySelector('#recoveryEmail');
   const codeInput = dialog.querySelector('#recoveryCode');
   const message = dialog.querySelector('#recoveryMessage');
-  const resetForm = resetDialog.querySelector('#recoveryResetForm');
-  const resetMessage = resetDialog.querySelector('#resetPasswordMessage');
+  const resetForm = dialog.querySelector('#recoveryResetForm');
+  const resetMessage = dialog.querySelector('#resetPasswordMessage');
+  const backToCodeButton = dialog.querySelector('#recoveryBackToCode');
   const apiBase = String(window.MYF_API || '').replace(/\/$/, '');
   let verifiedEmail = '';
   let verifiedCode = '';
@@ -55,32 +49,52 @@
     element.classList.remove('success');
   };
   const closeDialog = () => dialog.close();
-  const closeResetDialog = () => resetDialog.close();
 
   dialog.querySelector('.password-recovery-close').addEventListener('click', closeDialog);
-  resetDialog.querySelector('.password-recovery-close').addEventListener('click', closeResetDialog);
   dialog.querySelector('#recoveryChangeEmail').addEventListener('click', () => {
     codeForm.reset();
+    resetForm.reset();
     codeForm.hidden = true;
+    resetForm.hidden = true;
     requestForm.hidden = false;
+    backToCodeButton.hidden = false;
+    resetMessage.hidden = true;
+    message.hidden = false;
+    title.textContent = 'Recuperar contraseña';
+    intro.textContent = 'Te enviaremos un código de seis dígitos válido durante 10 minutos.';
+    verifiedEmail = '';
+    verifiedCode = '';
     clearMessage(message);
     emailInput.focus();
   });
-  resetDialog.querySelector('#recoveryBackToCode').addEventListener('click', () => {
-    resetDialog.close();
-    dialog.showModal();
+  dialog.querySelector('#recoveryBackToCode').addEventListener('click', () => {
+    resetForm.reset();
+    resetForm.hidden = true;
+    codeForm.hidden = false;
+    resetMessage.hidden = true;
+    message.hidden = false;
+    title.textContent = 'Verificar código';
+    intro.textContent = 'Ingresa el código de seis dígitos enviado a tu correo.';
+    verifiedEmail = '';
+    verifiedCode = '';
+    clearMessage(message);
     codeInput.focus();
   });
-  [dialog, resetDialog].forEach(element => element.addEventListener('click', event => {
-    if (event.target === element) element.close();
-  }));
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
   triggers.forEach(trigger => trigger.addEventListener('click', () => {
     requestForm.reset();
     codeForm.reset();
     resetForm.reset();
     requestForm.hidden = false;
     codeForm.hidden = true;
-    resetForm.hidden = false;
+    resetForm.hidden = true;
+    message.hidden = false;
+    resetMessage.hidden = true;
+    backToCodeButton.hidden = false;
+    title.textContent = 'Recuperar contraseña';
+    intro.textContent = 'Te enviaremos un código de seis dígitos válido durante 10 minutos.';
     verifiedEmail = '';
     verifiedCode = '';
     clearMessage(message);
@@ -105,6 +119,8 @@
       message.classList.add('success');
       requestForm.hidden = true;
       codeForm.hidden = false;
+      title.textContent = 'Verificar código';
+      intro.textContent = 'Ingresa el código de seis dígitos enviado a tu correo.';
       codeInput.focus();
     } catch (error) {
       message.textContent = error.message || 'No se pudo conectar con el servicio. Intenta nuevamente.';
@@ -131,9 +147,13 @@
       verifiedCode = codeInput.value;
       clearMessage(resetMessage);
       resetForm.reset();
-      dialog.close();
-      resetDialog.showModal();
-      resetDialog.querySelector('#recoveryNewPassword').focus();
+      codeForm.hidden = true;
+      resetForm.hidden = false;
+      message.hidden = true;
+      resetMessage.hidden = false;
+      title.textContent = 'Crear contraseña nueva';
+      intro.textContent = 'Código validado. Ingresa y confirma tu nueva contraseña.';
+      resetForm.querySelector('#recoveryNewPassword').focus();
     } catch (error) {
       message.textContent = error.message || 'No se pudo conectar con el servicio. Intenta nuevamente.';
     } finally {
@@ -143,8 +163,8 @@
 
   resetForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const newPassword = resetDialog.querySelector('#recoveryNewPassword').value;
-    const confirmation = resetDialog.querySelector('#recoveryConfirmPassword').value;
+    const newPassword = dialog.querySelector('#recoveryNewPassword').value;
+    const confirmation = dialog.querySelector('#recoveryConfirmPassword').value;
     if (newPassword !== confirmation) {
       clearMessage(resetMessage);
       resetMessage.textContent = 'Las contraseñas no coinciden.';
@@ -168,7 +188,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'No se pudo cambiar la contraseña.');
       resetForm.hidden = true;
-      resetDialog.querySelector('#recoveryBackToCode').hidden = true;
+      backToCodeButton.hidden = true;
       resetMessage.textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
       resetMessage.classList.add('success');
     } catch (error) {
