@@ -14,6 +14,7 @@ BEGIN
   ClienteApellido NVARCHAR(100) NULL,
   ClienteDni NVARCHAR(8) NULL,
   ClienteCorreo NVARCHAR(150) NULL,
+  ClienteTelefono NVARCHAR(9) NULL,
   ClienteDireccion NVARCHAR(500) NULL,
   FechaVenta DATETIME2 NOT NULL CONSTRAINT DF_Venta_Fecha DEFAULT SYSUTCDATETIME(),
   Subtotal DECIMAL(19,2) NOT NULL,
@@ -42,6 +43,8 @@ IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'Client
  ALTER TABLE dbo.Venta ADD ClienteDni NVARCHAR(8) NULL;
 IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteCorreo') IS NULL
  ALTER TABLE dbo.Venta ADD ClienteCorreo NVARCHAR(150) NULL;
+IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteTelefono') IS NULL
+ ALTER TABLE dbo.Venta ADD ClienteTelefono NVARCHAR(9) NULL;
 IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'ClienteDireccion') IS NULL
  ALTER TABLE dbo.Venta ADD ClienteDireccion NVARCHAR(500) NULL;
 IF OBJECT_ID(N'dbo.Venta',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Venta',N'DireccionEntrega') IS NULL

@@ -1,5 +1,4 @@
 package com.myf.report.service;
-import com.myf.sales.config.RabbitConfig;
 import com.myf.report.entity.*;
 import com.myf.report.event.SaleCreatedEvent;
 import com.myf.report.repository.*;
@@ -11,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReportListener {
  private final ReporteVentaRepository ventas; private final ReporteProductoRepository productos; private final EventoVentaProcesadoRepository procesados; private final JsonMapper json;
  public ReportListener(ReporteVentaRepository v,ReporteProductoRepository p,EventoVentaProcesadoRepository procesados,JsonMapper j){ventas=v;productos=p;this.procesados=procesados;json=j;}
- @RabbitListener(queues=RabbitConfig.SALE_QUEUE) @Transactional("reportTransactionManager")
+ @RabbitListener(queues="myf.sale.created") @Transactional("reportTransactionManager")
  public void receive(String payload)throws Exception{
   SaleCreatedEvent e=json.readValue(payload,SaleCreatedEvent.class);
   if(e.ventaId()!=null && procesados.existsByVentaId(e.ventaId())) return;

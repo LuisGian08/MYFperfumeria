@@ -149,7 +149,7 @@ El usuario inicial adicional `ADMIN1` se crea solo si `ADMIN1_PASSWORD` está co
 
 ### Recuperación de contraseña por correo
 
-La tienda y el acceso administrativo permiten solicitar un código de seis dígitos, válido por 10 minutos y de un solo uso. Auth lo guarda como hash, limita las solicitudes a tres por hora por cuenta y bloquea el código tras cinco intentos incorrectos. Configura el envío SMTP en el `.env` privado:
+La tienda y el acceso administrativo permiten solicitar un código de seis dígitos, válido por 10 minutos y de un solo uso. Primero se valida el código; solo entonces se habilita el formulario para cambiar la contraseña. Auth lo guarda como hash, limita las solicitudes a tres por hora por cuenta y bloquea el código tras cinco intentos incorrectos. Configura el envío SMTP en el `.env` privado:
 
 ```dotenv
 MAIL_HOST=smtp.gmail.com
@@ -161,6 +161,8 @@ MAIL_PASSWORD=tu-nueva-contraseña-de-aplicación
 Para Gmail, usa una contraseña de aplicación; no uses la contraseña normal de la cuenta. Nunca guardes estas credenciales en el repositorio ni compartas el archivo `.env`.
 
 Para actualizar un despliegue existente, conserva su `.env` y ejecuta desde la carpeta del proyecto después de copiar la versión nueva: `docker compose up --force-recreate db-init-auth` para aplicar y observar la migración compatible con datos existentes, seguido de `docker compose up -d --build auth gateway frontend`. No elimines los volúmenes de SQL Server.
+
+La nueva venta administrativa guarda el celular del cliente y los reportes agrupan las presentaciones por perfume. Para aplicar el cambio de esquema sin borrar ventas, ejecuta `docker compose up --force-recreate db-init-sales` y luego `docker compose up -d --build auth gateway sales frontend`. Reportes está integrado en el contenedor `sales`, que incorpora sus fuentes durante la construcción. El script de inicialización de ventas es idempotente y conserva los volúmenes existentes.
 
 Para desplegar los costos de botella y los cambios de pedidos e inventario, conserva los volúmenes y aplica los scripts idempotentes de Producto e Inventario; luego reconstruye los servicios afectados:
 

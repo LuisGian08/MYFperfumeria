@@ -8,6 +8,7 @@ COPY inventory-service/pom.xml inventory-service/pom.xml
 COPY sales-service/pom.xml sales-service/pom.xml
 COPY sales-service/src sales-service/src
 COPY report-service/src/main/java/com/myf/report/controller sales-service/src/main/java/com/myf/report/controller
+COPY report-service/src/main/java/com/myf/report/dto sales-service/src/main/java/com/myf/report/dto
 COPY report-service/src/main/java/com/myf/report/entity sales-service/src/main/java/com/myf/report/entity
 COPY report-service/src/main/java/com/myf/report/event sales-service/src/main/java/com/myf/report/event
 COPY report-service/src/main/java/com/myf/report/repository sales-service/src/main/java/com/myf/report/repository

@@ -119,6 +119,7 @@ function showApp() {
 
     app.hidden = false;
     app.style.display = '';
+    updateTopbarActions('dashboard');
 
     loadProducts();
     loadDashboard();
@@ -250,6 +251,7 @@ function switchTab(name) {
   });
 
   $('pageTitle').textContent = title[name] || name;
+  updateTopbarActions(name);
 
   if (name === 'productos') loadProducts();
   if (name === 'inventario') return loadInventory();
@@ -259,6 +261,11 @@ function switchTab(name) {
   if (name === 'alertas') loadAlerts();
   if (name === 'reportes') loadReports();
   if (name === 'dashboard') loadDashboard();
+}
+
+function updateTopbarActions(name) {
+  $('reloadDashboard').hidden = name !== 'dashboard';
+  $('inventoryHeaderActions').hidden = name !== 'inventario';
 }
 
 async function showInventoryProduct(productId) {
@@ -282,6 +289,10 @@ document.querySelectorAll('[data-tab]').forEach(b => {
 document.querySelectorAll('[data-tab-jump]').forEach(b => {
   b.onclick = () => switchTab(b.dataset.tabJump);
 });
+$('dashboardStats').addEventListener('click', event => {
+  const card = event.target.closest('[data-tab-jump]');
+  if (card) switchTab(card.dataset.tabJump);
+});
 
 const notificationsControl = document.querySelector('.notifications-control');
 const sidebarStoreLink = document.querySelector('.sidebar-store-link');
@@ -292,8 +303,9 @@ if (sidebarStoreLink) {
   storeShortcut.setAttribute('aria-label', 'Abrir tienda');
   storeShortcut.setAttribute('title', 'Abrir tienda');
   sidebarStoreLink.remove();
-  document.querySelector('.topbar-actions')?.prepend(storeShortcut);
+  document.querySelector('.topbar-icon-actions')?.prepend(storeShortcut);
 }
+$('reloadDashboard').onclick = loadDashboard;
 $('notificationsButton').onclick = () => {
   const panel = $('notificationsPanel');
   panel.hidden = !panel.hidden;
@@ -1621,11 +1633,6 @@ $('movementModal').addEventListener('click', event => {
   if (event.target === $('movementModal')) closeMovementModal();
 });
 
-
-$('reloadInventory').onclick =
-    loadInventory;
-
-
 // ======================================================
 // NUEVA VENTA
 // ======================================================
@@ -1686,7 +1693,9 @@ $('saleClientDni').addEventListener('input', () => {
     $('saleClientName').value = '';
     $('saleClientLastName').value = '';
     $('saleClientEmail').value = '';
+    $('saleClientPhone').value = '';
     $('saleClientAddress').value = '';
+    updateSaleCallLink();
     resolvedSaleCustomerDni = '';
   }
   lastSaleCustomerDni = dni;
@@ -1695,6 +1704,20 @@ $('saleClientDni').addEventListener('input', () => {
       ? 'Al salir del campo se buscará el DNI.'
       : 'Ingresa el DNI para buscar un cliente registrado.';
 });
+
+$('saleClientPhone').addEventListener('input', updateSaleCallLink);
+
+function updateSaleCallLink() {
+  const phone = $('saleClientPhone').value.trim();
+  const callLink = $('saleCallClient');
+  if (/^\d{9}$/.test(phone)) {
+    callLink.href = `tel:+51${phone}`;
+    callLink.hidden = false;
+  } else {
+    callLink.removeAttribute('href');
+    callLink.hidden = true;
+  }
+}
 
 $('saleClientDni').addEventListener('blur', async () => {
   const dni = $('saleClientDni').value.trim();
@@ -1710,7 +1733,9 @@ $('saleClientDni').addEventListener('blur', async () => {
     $('saleClientName').value = client.nombre || '';
     $('saleClientLastName').value = client.apellido || '';
     $('saleClientEmail').value = client.correo || '';
+    $('saleClientPhone').value = String(client.telefono || '').replace(/\D/g, '').slice(-9);
     $('saleClientAddress').value = client.direccion || '';
+    updateSaleCallLink();
     resolvedSaleCustomerDni = dni;
     status.className = 'customer-lookup found';
     status.textContent = 'Cliente registrado: datos cargados. Puedes corregirlos para esta venta.';
@@ -1718,8 +1743,10 @@ $('saleClientDni').addEventListener('blur', async () => {
     if ($('saleClientDni').value.trim() !== dni) return;
     resolvedSaleCustomerDni = '';
     if (error.message.includes('404')) {
+      $('saleClientPhone').value = '';
+      updateSaleCallLink();
       status.className = 'customer-lookup not-found';
-      status.textContent = 'DNI no registrado. Completa nombre, apellido y correo; dirección es opcional.';
+      status.textContent = 'DNI no registrado. Completa nombre, apellido, correo y celular; dirección es opcional.';
       return;
     }
     status.className = 'customer-lookup';
@@ -1772,6 +1799,7 @@ $('saleForm').onsubmit =
                       apellido: $('saleClientLastName').value.trim(),
                       dni: $('saleClientDni').value.trim(),
                       correo: $('saleClientEmail').value.trim(),
+                      telefono: $('saleClientPhone').value.trim(),
                       direccion: $('saleClientAddress').value.trim() || null
                     },
 
@@ -1807,6 +1835,7 @@ $('saleForm').onsubmit =
         $('saleForm').reset();
         resolvedSaleCustomerDni = '';
         lastSaleCustomerDni = '';
+        updateSaleCallLink();
         $('saleClientStatus').className = 'customer-lookup';
         $('saleClientStatus').textContent = 'Ingresa el DNI para buscar un cliente registrado.';
 
@@ -1858,6 +1887,11 @@ function ensureOrderModals() {
         <small>MYF Perfumes</small>
         <h2 id="voucherModalTitle">Voucher de venta</h2>
         <div id="orderVoucherPreview"></div>
+        <p class="voucher-share-note">Guarda el voucher como PDF y adjúntalo en WhatsApp para compartirlo.</p>
+        <div class="order-modal-actions voucher-actions">
+          <button class="order-document-button" id="printOrderVoucher" type="button">Descargar / imprimir PDF</button>
+          <a class="order-whatsapp-button" id="voucherWhatsApp" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+        </div>
       </section>
     </div>
   `);
@@ -1877,6 +1911,7 @@ function ensureOrderModals() {
   $('confirmProofPayment').onclick = () => {
     if (activeProofSale) confirmOrderPayment(activeProofSale.id);
   };
+  $('printOrderVoucher').onclick = () => window.print();
 }
 
 function closeOrderModal(modal) {
@@ -1909,11 +1944,8 @@ function openProofModal(sale, client) {
   $('proofModal').setAttribute('aria-hidden', 'false');
 }
 
-function openVoucherModal(sale) {
+function openVoucherModal(sale, client) {
   ensureOrderModals();
-  const paymentState = String(sale.estadoPago || (String(sale.canal || '').toUpperCase() === 'ADMIN' ? 'PAGADO' : 'PENDIENTE')).toUpperCase();
-  const paymentLabel = paymentState === 'PAGADO' ? 'PAGO CONFIRMADO' : 'PAGO PENDIENTE';
-  const totalLabel = paymentState === 'PAGADO' ? 'Total pagado' : 'Total de venta';
   const itemRows = (sale.detalles || []).map(item => `
     <tr>
       <td>${escapeHtml(item.nombreProducto)}<small>${escapeHtml(item.tipoPresentacion)} · ${Number(item.volumenMl || 0)} ml</small></td>
@@ -1923,18 +1955,30 @@ function openVoucherModal(sale) {
     </tr>
   `).join('');
   const customer = [sale.clienteNombre, sale.clienteApellido].filter(Boolean).join(' ');
+  const phone = String(sale.clienteTelefono || client?.telefono || '').replace(/\D/g, '');
+  const normalizedPhone = phone.length === 9 ? `51${phone}` : phone.startsWith('51') ? phone : '';
+  const whatsapp = $('voucherWhatsApp');
+  if (normalizedPhone) {
+    const text = `Hola, te comparto el voucher de tu pedido ${sale.numeroVenta || `#${sale.id}`} de MYF Perfumes.`;
+    whatsapp.href = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+    whatsapp.hidden = false;
+  } else {
+    whatsapp.removeAttribute('href');
+    whatsapp.hidden = true;
+  }
   $('orderVoucherPreview').innerHTML = `
     <article class="order-voucher-preview">
-      <div class="order-voucher-heading"><div><strong>MYF Perfumes</strong><small>Voucher de venta</small></div><b>${paymentLabel}</b></div>
+      <div class="order-voucher-heading"><div><strong>MYF Perfumes</strong><small>Voucher de venta</small></div></div>
       <h3>Pedido ${escapeHtml(sale.numeroVenta || `#${sale.id}`)}</h3>
       <p><b>Fecha:</b> ${escapeHtml(new Date(sale.fechaVenta).toLocaleString())}</p>
       <p><b>Cliente:</b> ${escapeHtml(customer || 'Venta administrativa')}</p>
+      ${sale.clienteTelefono || client?.telefono ? `<p><b>Celular:</b> ${escapeHtml(sale.clienteTelefono || client.telefono)}</p>` : ''}
       <p><b>Método de pago:</b> ${escapeHtml(sale.metodoPago || '—')}</p>
       <p><b>Estado:</b> ${escapeHtml(sale.estado || '—')}</p>
       <p><b>Entrega:</b> ${escapeHtml(sale.tipoEntrega || '—')}</p>
       ${sale.direccionEntrega ? `<p><b>Dirección:</b> ${escapeHtml(sale.direccionEntrega)}</p>` : ''}
       <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${itemRows}</tbody></table></div>
-      <div class="order-voucher-total"><span>Subtotal ${money(sale.subtotal)}</span><span>Descuento ${money(sale.descuento)}</span><strong>${totalLabel} ${money(sale.total)}</strong></div>
+      <div class="order-voucher-total"><span>Subtotal ${money(sale.subtotal)}</span><span>Descuento ${money(sale.descuento)}</span><strong>Total ${money(sale.total)}</strong></div>
     </article>
   `;
   $('voucherModal').classList.add('open');
@@ -2039,7 +2083,7 @@ async function loadOrders() {
       if (button.hasAttribute('data-show-proof')) {
         openProofModal(sale, clientsById.get(Number(sale.usuarioId)));
       } else if (button.hasAttribute('data-show-voucher')) {
-        openVoucherModal(sale);
+        openVoucherModal(sale, clientsById.get(Number(sale.usuarioId)));
       } else {
         changeOrder(saleId, button.dataset.nextState);
       }
@@ -2226,112 +2270,70 @@ async function loadReports() {
   loadPurchaseReports();
 
   try {
+    const [dash, daily, productsSold] = await Promise.all([
+      req('/api/reportes/dashboard'),
+      req('/api/reportes/ventas'),
+      req('/api/reportes/productos?agrupar=true')
+    ]);
 
-    const [dash, daily, prod] =
-        await Promise.all([
+    $('reportStats').innerHTML = statsHtml(dash);
+    const dailyRows = (Array.isArray(daily) ? daily : [])
+        .map(row => {
+          const date = String(row.fecha || '').slice(0, 10);
+          return {
+            dateKey: date,
+            label: /^\d{4}-\d{2}-\d{2}$/.test(date)
+                ? new Date(`${date}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' })
+                : date,
+            sales: Number(row.cantidadVentas || 0),
+            revenue: Number(row.totalVentas || 0)
+          };
+        })
+        .filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.dateKey))
+        .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+        .slice(-14);
+    $('dailyReports').innerHTML = dailyRows.length
+        ? dashboardChartSvg(dailyRows, 'sales', '#14233e', 'Ventas por día') +
+            '<p class="chart-caption">Cantidad de ventas registradas por fecha.</p>'
+        : '<p class="chart-empty">Sin ventas registradas.</p>';
 
-          req(
-              '/api/reportes/dashboard'
-          ),
-
-          req(
-              '/api/reportes/ventas'
-          ),
-
-          req(
-              '/api/reportes/productos'
-          )
-        ]);
-
-
-    $('reportStats').innerHTML =
-        statsHtml(dash);
-
-
-    $('dailyReports').innerHTML =
-        (daily || [])
-            .sort(
-                (a, b) =>
-                    String(b.fecha)
-                        .localeCompare(
-                            String(a.fecha)
-                        )
-            )
-            .map(x => `
-
-                    <div class="report-row">
-
-                        <span>
-
-                            ${x.fecha}
-
-                            <br>
-
-                            <small>
-                                ${x.botellasVendidas || 0}
-                                botellas
-                                ·
-                                ${x.decantsVendidos || 0}
-                                decants
-                            </small>
-
-                        </span>
-
-                        <b>
-                            ${x.cantidadVentas}
-                            ventas
-                            ·
-                            ${money(x.totalVentas)}
-                        </b>
-
-                    </div>
-
-                `).join('')
-
-        ||
-
-        'Sin datos';
-
-
-    $('productReports').innerHTML =
-        (prod || [])
-            .map(x => `
-
-                    <div class="report-row">
-
-                        <span>
-
-                            ${x.nombreProducto}
-
-                            <br>
-
-                            <small>
-                                ${x.tipoPresentacion}
-                                ${Number(x.volumenMl || 0)}
-                                ml
-                            </small>
-
-                        </span>
-
-                        <b>
-                            ${x.cantidadVendida}
-                            ·
-                            ${money(x.totalVendido)}
-                        </b>
-
-                    </div>
-
-                `).join('')
-
-        ||
-
-        'Sin datos';
-
+    const groupedProducts = new Map();
+    (Array.isArray(productsSold) ? productsSold : []).forEach(item => {
+      const key = item.productoId != null
+          ? `id:${item.productoId}`
+          : `name:${normalizeSearchTerm(item.nombreProducto)}`;
+      const product = groupedProducts.get(key) || {
+        nombre: item.nombreProducto || 'Producto',
+        cantidad: 0,
+        total: 0
+      };
+      product.cantidad += Number(item.cantidadVendida || 0);
+      product.total += Number(item.totalVendido || 0);
+      groupedProducts.set(key, product);
+    });
+    const topProducts = [...groupedProducts.values()]
+        .sort((a, b) => b.cantidad - a.cantidad)
+        .slice(0, 10);
+    $('productReports').innerHTML = renderProductSalesBars(topProducts);
 
   } catch (e) {
-
     toast(e.message);
   }
+}
+
+function renderProductSalesBars(productsSold) {
+  if (!productsSold.length) return '<p class="chart-empty">Sin productos vendidos.</p>';
+  const maxQuantity = Math.max(1, ...productsSold.map(product => product.cantidad));
+  return productsSold.map(product => {
+    const width = Math.max(3, Math.round((product.cantidad / maxQuantity) * 100));
+    return `<article class="product-sales-row">
+      <div class="product-sales-label"><b>${escapeHtml(product.nombre)}</b><strong>${product.cantidad} un.</strong></div>
+      <div class="product-sales-track" role="img" aria-label="${escapeHtml(product.nombre)}: ${product.cantidad} unidades">
+        <span style="width:${width}%"></span>
+      </div>
+      <small>Ingresos ${money(product.total)}</small>
+    </article>`;
+  }).join('');
 }
 
 
@@ -2435,12 +2437,15 @@ async function loadDashboard() {
   const todayIncome = todaySales
       .filter(sale => String(sale.estadoPago || '').toUpperCase() === 'PAGADO')
       .reduce((total, sale) => total + Number(sale.total || 0), 0);
+  const todayExpenses = purchaseRows
+      .filter(purchase => String(purchase.fechaPedido || '').slice(0, 10) === todayKey)
+      .reduce((total, purchase) => total + Number(purchase.totalCosto || 0), 0);
 
   $('dashboardStats').innerHTML = `
-    <div class="stat"><small>Ventas hoy</small><strong>${metric(!!sales, todaySales.length)}</strong></div>
-    <div class="stat"><small>Ingresos hoy</small><strong>${metric(!!sales, sales ? money(todayIncome) : '—')}</strong></div>
-    <div class="stat"><small>Pedidos pendientes</small><strong>${metric(!!sales, pendingOrders)}</strong></div>
-    <div class="stat"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></div>
+    <button class="stat stat-clickable" type="button" data-tab-jump="reportes" aria-label="Ver reportes de gastos de hoy"><small>Gastos hoy</small><strong>${metric(!!purchases, purchases ? money(todayExpenses) : '—')}</strong></button>
+    <button class="stat stat-clickable" type="button" data-tab-jump="reportes" aria-label="Ver reportes de ingresos de hoy"><small>Ingresos hoy</small><strong>${metric(!!sales, sales ? money(todayIncome) : '—')}</strong></button>
+    <button class="stat stat-clickable" type="button" data-tab-jump="pedidos" aria-label="Ver pedidos pendientes"><small>Pedidos pendientes</small><strong>${metric(!!sales, pendingOrders)}</strong></button>
+    <button class="stat stat-clickable" type="button" data-tab-jump="alertas" aria-label="Ver alertas abiertas"><small>Alertas abiertas</small><strong>${metric(!!alerts, pendingAlerts)}</strong></button>
   `;
 
   if (inv) inventories = inventory;
@@ -2469,9 +2474,9 @@ async function loadDashboard() {
       ? buildDashboardDailyRows(saleRows)
       : null;
   dashboardPurchaseRows = results[4].status === 'fulfilled' ? purchaseRows : null;
-  $('dailySalesRange').onchange = renderDashboardCharts;
+  $('dailyRevenueRange').onchange = renderDashboardCharts;
+  $('dailyCostRange').onchange = renderDashboardCharts;
   renderDashboardCharts();
-  $('reloadDashboard').onclick = loadDashboard;
 
   const failures = results.filter(result => result.status === 'rejected').length;
   if (failures) toast(`${failures} sección(es) del dashboard no pudieron cargar`);
@@ -2493,11 +2498,9 @@ function buildDashboardDailyRows(sales) {
 function renderDashboardCharts() {
   const unavailable = '<p class="dashboard-empty">Servicio temporalmente no disponible.</p>';
   if (dashboardDailyRows === null) {
-    $('dailySalesChart').innerHTML = unavailable;
     $('dailyRevenueChart').innerHTML = unavailable;
-  }
-  if (dashboardDailyRows !== null) {
-    const days = Number($('dailySalesRange').value || 7);
+  } else {
+    const days = Number($('dailyRevenueRange').value || 7);
     const byDate = new Map(dashboardDailyRows.map(row => [String(row.fecha || '').slice(0, 10), row]));
     const today = new Date();
     const rows = [];
@@ -2508,14 +2511,11 @@ function renderDashboardCharts() {
       rows.push({
         dateKey,
         label: date.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }),
-        sales: Number(report.cantidadVentas || 0),
         revenue: Number(report.totalVentas || 0)
       });
     }
 
-    $('dailySalesChart').innerHTML = dashboardChartSvg(rows, 'sales', '#bb8b43', 'Ventas diarias') +
-      (rows.some(row => row.sales > 0) ? '' : '<p class="chart-empty">Sin ventas registradas en este periodo.</p>');
-    $('dailyRevenueChart').innerHTML = dashboardChartSvg(rows, 'revenue', '#14233e', 'Ingresos diarios', true) +
+    $('dailyRevenueChart').innerHTML = dashboardChartSvg(rows, 'revenue', '#14233e', 'Ingresos', true) +
       (rows.some(row => row.revenue > 0) ? '' : '<p class="chart-empty">Sin ingresos confirmados en este periodo.</p>');
   }
 
@@ -2523,7 +2523,7 @@ function renderDashboardCharts() {
     $('dailyCostChart').innerHTML = unavailable;
     return;
   }
-  const days = Number($('dailySalesRange').value || 7);
+  const days = Number($('dailyCostRange').value || 7);
   const costsByDate = new Map();
   dashboardPurchaseRows.forEach(purchase => {
     const date = String(purchase.fechaPedido || '').slice(0, 10);
@@ -2541,7 +2541,7 @@ function renderDashboardCharts() {
       cost: costsByDate.get(dateKey) || 0
     });
   }
-  $('dailyCostChart').innerHTML = dashboardChartSvg(costRows, 'cost', '#2b8061', 'Costos de pedidos', true) +
+  $('dailyCostChart').innerHTML = dashboardChartSvg(costRows, 'cost', '#2b8061', 'Costos', true) +
     (costRows.some(row => row.cost > 0) ? '' : '<p class="chart-empty">Sin costos registrados en este periodo.</p>');
 }
 

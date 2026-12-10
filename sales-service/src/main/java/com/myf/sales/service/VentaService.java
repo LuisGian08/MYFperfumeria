@@ -64,6 +64,7 @@ public class VentaService {
    v.setClienteApellido(cliente.apellido().trim());
    v.setClienteDni(cliente.dni().trim());
    v.setClienteCorreo(cliente.correo().trim().toLowerCase(Locale.ROOT));
+   v.setClienteTelefono(cliente.telefono().trim());
    v.setClienteDireccion(cliente.direccion()==null||cliente.direccion().isBlank()?null:cliente.direccion().trim());
   }
   v.setMetodoPago(r.metodoPago().toUpperCase()); v.setObservacion(r.observacion());

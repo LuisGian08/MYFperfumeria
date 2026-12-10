@@ -22,5 +22,6 @@ public record VentaRequest(
             @NotBlank @Size(max = 100) String apellido,
             @NotBlank @Pattern(regexp = "^[0-9]{8}$", message = "El DNI debe tener exactamente 8 dígitos") String dni,
             @NotBlank @Email @Size(max = 150) String correo,
+            @NotBlank @Pattern(regexp = "^[0-9]{9}$", message = "El celular debe tener exactamente 9 dígitos") String telefono,
             @Size(max = 500) String direccion) {}
 }

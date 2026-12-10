@@ -198,3 +198,69 @@
 @media(min-width:801px) and (max-width:1100px){.dashboard-charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.order-card{grid-template-columns:minmax(0,1fr);gap:12px}.order-state-buttons{align-items:flex-start}.order-voucher-preview{padding:14px}.order-voucher-heading{align-items:flex-start;flex-direction:column}}
 @media(max-width:800px){.dashboard-charts{grid-template-columns:minmax(0,1fr)}}
+
+.topbar{gap:16px}
+.topbar-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.topbar-icon-actions{display:flex;align-items:center;gap:9px}
+.topbar-icon-actions>[hidden],.inventory-header-actions[hidden]{display:none!important}
+.topbar-refresh{min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--navy);cursor:pointer}
+.topbar-refresh:hover{background:#f4f6f9}
+.inventory-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.inventory-header-actions button{min-height:36px;padding:8px 11px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--navy);cursor:pointer}
+.inventory-header-actions button.primary{border:0;background:var(--navy);color:#fff}
+.inventory-header-actions button:hover{filter:brightness(.96)}
+.inventory-heading-search{width:min(310px,38vw);margin:0}
+.inventory-heading-search input{width:100%;margin-top:5px;padding:9px 11px;border:1px solid var(--line);background:#fff}
+.decant-assignment{grid-template-columns:minmax(0,1fr);align-items:stretch}
+.decant-assignment button{width:100%;min-height:42px}
+.stat-clickable{width:100%;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,transform .15s}
+.stat-clickable:hover{border-color:#cdd4df;transform:translateY(-2px)}
+.stat-clickable:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.chart-caption{margin-top:8px!important;color:var(--muted);font-size:13px!important}
+.product-sales-chart{display:grid;gap:15px;margin-top:18px}
+.product-sales-row{min-width:0}
+.product-sales-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}
+.product-sales-label b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.product-sales-label strong{white-space:nowrap}
+.product-sales-track{height:12px;overflow:hidden;background:#eef0f3;border-radius:20px}
+.product-sales-track span{display:block;height:100%;background:var(--gold);border-radius:inherit}
+.product-sales-row>small{display:block;margin-top:4px;color:var(--muted)}
+.order-voucher-preview{color:#111;background:#fff;border:1px solid #222}
+.order-voucher-heading{border-color:#222}
+.order-voucher-heading strong,.order-voucher-preview h3,.order-voucher-total strong{color:#111}
+.order-voucher-heading small,.order-voucher-preview p,.order-voucher-preview td small,.order-voucher-total span{color:#333}
+.order-voucher-heading>b{border-color:#222;color:#111}
+.voucher-share-note{margin-top:14px!important;font-size:13px!important}
+.voucher-actions{justify-content:flex-end}
+.voucher-actions .order-document-button{font:inherit}
+.order-voucher-preview table,.order-voucher-preview th,.order-voucher-preview td{border-color:#555}
+.sale-phone-field{display:flex;align-items:stretch;gap:8px;margin-top:6px}
+.sale-phone-field input{flex:1;min-width:0;margin:0}
+.sale-phone-field a{display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);color:var(--navy);text-decoration:none}
+.sale-phone-field a[hidden]{display:none}
+@media(max-width:800px){
+  .topbar{min-height:86px;height:auto;padding:12px 0;align-items:flex-start}
+  .topbar-actions{max-width:60%;gap:8px}
+  .topbar-icon-actions{flex-wrap:wrap;justify-content:flex-end}
+  .inventory-header-actions{flex-wrap:wrap}
+  .inventory-heading-search{width:100%;max-width:360px}
+}
+@media(max-width:500px){
+  .topbar{gap:8px}
+  .topbar h2{font-size:29px}
+  .topbar-actions{max-width:58%}
+  .inventory-header-actions button{font-size:12px;padding:7px 8px}
+  .inventory-heading-search{max-width:none}
+}
+@media print{
+  @page{margin:12mm}
+  body *{visibility:hidden!important}
+  #voucherModal,#voucherModal *{visibility:visible!important}
+  #voucherModal{position:fixed!important;inset:0!important;display:block!important;padding:0!important;background:#fff!important}
+  #voucherModal .voucher-modal-card{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
+  #voucherModal .close,#voucherModal>section>small,#voucherModal h2,#voucherModal .voucher-share-note,#voucherModal .voucher-actions{display:none!important}
+  #voucherModal .order-voucher-preview{padding:0!important;border:0!important}
+  #voucherModal .table-wrap{overflow:visible!important}
+  #voucherModal .order-voucher-preview,#voucherModal .order-voucher-preview *{color:#000!important;background:#fff!important;border-color:#333!important;box-shadow:none!important}
+  #voucherModal .order-voucher-preview table{width:100%!important}
+}

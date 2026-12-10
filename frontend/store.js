@@ -2205,10 +2205,10 @@ function downloadPurchaseVoucher(sale) {
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voucher ${esc(sale.numeroVenta)}</title>
 <style>
-body{margin:0;padding:32px;background:#f4f0e9;color:#30251f;font:14px Arial,sans-serif}.voucher{max-width:720px;margin:auto;padding:36px;background:#fff;border:1px solid #e7d9ca}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #a77c5e;padding-bottom:20px}.brand{font:28px Georgia,serif}.paid{color:#3b7650;font-weight:bold;border:1px solid #3b7650;padding:8px 12px;align-self:start}h1{font:26px Georgia,serif;margin:26px 0 8px}p{line-height:1.6;margin:6px 0}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #e7d9ca}th{font-size:11px;text-transform:uppercase;color:#776a5e}td small{display:block;margin-top:5px;color:#776a5e}.total{text-align:right;font-size:20px;border-top:2px solid #30251f;padding-top:16px}.actions{max-width:720px;margin:16px auto;text-align:right}.actions button{padding:11px 16px;background:#30251f;color:white;border:0;cursor:pointer}@media print{body{padding:0;background:white}.voucher{border:0}.actions{display:none}}
+body{margin:0;padding:32px;background:#fff;color:#111;font:14px Arial,sans-serif}.voucher{max-width:720px;margin:auto;padding:36px;background:#fff;border:1px solid #222}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #222;padding-bottom:20px}.brand{font:28px Georgia,serif}h1{font:26px Georgia,serif;margin:26px 0 8px}p{line-height:1.6;margin:6px 0}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #555}th{font-size:11px;text-transform:uppercase;color:#333}td small{display:block;margin-top:5px;color:#333}.total{text-align:right;font-size:20px;border-top:2px solid #222;padding-top:16px}.actions{max-width:720px;margin:16px auto;text-align:right}.actions button{padding:11px 16px;background:#111;color:#fff;border:0;cursor:pointer}@media print{body{padding:0;background:#fff}.voucher{border:0}.actions{display:none}}
 </style></head><body>
 <main class="voucher">
-  <div class="top"><div><div class="brand">MYF Perfumes</div><p>Voucher de compra</p></div><div class="paid">PAGO CONFIRMADO</div></div>
+  <div class="top"><div><div class="brand">MYF Perfumes</div><p>Voucher de compra</p></div></div>
   <h1>Pedido ${esc(sale.numeroVenta || `#${sale.id}`)}</h1>
   <p><b>Fecha:</b> ${esc(formatPurchaseDate(sale.fechaVenta || sale.fechaCreacion))}</p>
   <p><b>Cliente:</b> ${esc(`${storeUser.nombre || ''} ${storeUser.apellido || ''}`.trim())}</p>
@@ -2218,7 +2218,7 @@ body{margin:0;padding:32px;background:#f4f0e9;color:#30251f;font:14px Arial,sans
   <table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
   <p><b>Subtotal:</b> ${money(sale.subtotal)}</p>
   <p><b>Descuento:</b> ${money(sale.descuento)}</p>
-  <p class="total"><b>Total pagado: ${money(sale.total)}</b></p>
+  <p class="total"><b>Total: ${money(sale.total)}</b></p>
   <p>Gracias por tu compra en MYF Perfumes.</p>
 </main><div class="actions"><button type="button" onclick="window.print()">Imprimir / Guardar como PDF</button></div></body></html>`;
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });

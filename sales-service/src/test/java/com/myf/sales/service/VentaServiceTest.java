@@ -184,7 +184,7 @@ class VentaServiceTest {
                 .andRespond(withSuccess());
         VentaRequest request = new VentaRequest(BigDecimal.ZERO, "EFECTIVO", null, "ADMIN", null, null,
                 java.util.List.of(new VentaRequest.Item(1L, 11L, 1)),
-                new VentaRequest.Cliente(" Ana ", " Perez ", "12345678", "ANA@example.com", "Ate"));
+                new VentaRequest.Cliente(" Ana ", " Perez ", "12345678", "ANA@example.com", "987654321", "Ate"));
 
         Venta venta = service.crear(request, false, 8L);
 
@@ -192,6 +192,7 @@ class VentaServiceTest {
         assertThat(venta.getClienteApellido()).isEqualTo("Perez");
         assertThat(venta.getClienteDni()).isEqualTo("12345678");
         assertThat(venta.getClienteCorreo()).isEqualTo("ana@example.com");
+        assertThat(venta.getClienteTelefono()).isEqualTo("987654321");
         assertThat(venta.getClienteDireccion()).isEqualTo("Ate");
         assertThat(venta.getCanal()).isEqualTo("ADMIN");
         assertThat(venta.getEstado()).isEqualTo("ENVIANDO");
@@ -259,6 +260,7 @@ class VentaServiceTest {
         ReflectionTestUtils.setField(venta, "id", 101L);
         venta.setCanal("WEB");
         venta.setEstado("CONFIRMADO");
+        venta.setEstadoPago("PAGADO");
         when(ventaRepository.findById(101L)).thenReturn(Optional.of(venta));
         when(ventaRepository.save(any(Venta.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -418,6 +420,6 @@ class VentaServiceTest {
     }
 
     private VentaRequest.Cliente sampleCustomer() {
-        return new VentaRequest.Cliente("Ana", "Pérez", "12345678", "ana@example.com", null);
+        return new VentaRequest.Cliente("Ana", "Pérez", "12345678", "ana@example.com", "987654321", null);
     }
 }

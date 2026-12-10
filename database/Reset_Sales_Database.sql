@@ -19,6 +19,7 @@ BEGIN
   ClienteApellido NVARCHAR(100) NULL,
   ClienteDni NVARCHAR(8) NULL,
   ClienteCorreo NVARCHAR(150) NULL,
+  ClienteTelefono NVARCHAR(9) NULL,
   ClienteDireccion NVARCHAR(500) NULL,
   FechaVenta DATETIME2 NOT NULL CONSTRAINT DF_Venta_Fecha DEFAULT SYSUTCDATETIME(),
   Subtotal DECIMAL(19,2) NOT NULL,

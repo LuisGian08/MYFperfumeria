@@ -6,6 +6,7 @@ import com.myf.auth.dto.RegisterRequest;
 import com.myf.auth.dto.CambiarContrasenaRequest;
 import com.myf.auth.dto.SolicitarRecuperacionRequest;
 import com.myf.auth.dto.RestablecerContrasenaRequest;
+import com.myf.auth.dto.ValidarCodigoRecuperacionRequest;
 import com.myf.auth.service.CuentaBloqueadaException;
 import com.myf.auth.service.AuthService;
 import com.myf.auth.service.PasswordResetService;
@@ -36,6 +37,17 @@ public class AuthController {
         passwordResetService.solicitarCodigo(request.correo());
         return ResponseEntity.accepted().body(Map.of("mensaje",
                 "Si existe una cuenta con ese correo, recibirás un código de recuperación."));
+    }
+
+    @PostMapping("/validar-codigo")
+    @Operation(summary = "Validar un código de recuperación antes de cambiar la contraseña")
+    public ResponseEntity<?> validarCodigo(@Valid @RequestBody ValidarCodigoRecuperacionRequest request) {
+        try {
+            passwordResetService.validarCodigo(request.correo(), request.codigo());
+            return ResponseEntity.ok(Map.of("mensaje", "El código es válido."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @PostMapping("/restablecer-contrasena")

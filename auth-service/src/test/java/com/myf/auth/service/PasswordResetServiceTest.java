@@ -92,6 +92,23 @@ class PasswordResetServiceTest {
     }
 
     @Test
+    void validCodeCanBeCheckedBeforePasswordIsChanged() {
+        Usuario user = user();
+        PasswordResetCode code = activeCode(user.getId());
+        when(users.findForPasswordRecoveryByCorreo("ana@example.com")).thenReturn(Optional.of(user));
+        when(codes.findFirstByUsuarioIdAndUsadoEnIsNullOrderByFechaCreacionDesc(user.getId()))
+                .thenReturn(Optional.of(code));
+        when(passwordEncoder.matches("123456", "hashed-code")).thenReturn(true);
+
+        service.validarCodigo("ana@example.com", "123456");
+
+        assertThat(code.getUsadoEn()).isNull();
+        assertThat(user.getPasswordHash()).isEqualTo("old-hash");
+        verify(codes, never()).save(any(PasswordResetCode.class));
+        verify(users, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void invalidCodeIncrementsAttemptsAndReturnsGenericError() {
         Usuario user = user();
         PasswordResetCode code = activeCode(user.getId());
@@ -106,6 +123,24 @@ class PasswordResetServiceTest {
 
         assertThat(code.getIntentos()).isEqualTo(1);
         assertThat(code.getUsadoEn()).isNull();
+        verify(codes).save(code);
+        verify(users, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void invalidCodeDuringValidationIncrementsAttempts() {
+        Usuario user = user();
+        PasswordResetCode code = activeCode(user.getId());
+        when(users.findForPasswordRecoveryByCorreo("ana@example.com")).thenReturn(Optional.of(user));
+        when(codes.findFirstByUsuarioIdAndUsadoEnIsNullOrderByFechaCreacionDesc(user.getId()))
+                .thenReturn(Optional.of(code));
+        when(passwordEncoder.matches("000000", "hashed-code")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.validarCodigo("ana@example.com", "000000"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El código es inválido o ha expirado.");
+
+        assertThat(code.getIntentos()).isEqualTo(1);
         verify(codes).save(code);
         verify(users, never()).save(any(Usuario.class));
     }

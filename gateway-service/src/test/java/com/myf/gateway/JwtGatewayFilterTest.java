@@ -145,7 +145,8 @@ class JwtGatewayFilterTest {
     @Test
     void passwordRecoveryRequestsArePublicWithoutOpeningOtherRoutes() {
         JwtGatewayFilter filter = new JwtGatewayFilter(SECRET);
-        for (String path : List.of("/api/auth/recuperar-contrasena", "/api/auth/restablecer-contrasena")) {
+        for (String path : List.of("/api/auth/recuperar-contrasena", "/api/auth/validar-codigo",
+                "/api/auth/restablecer-contrasena")) {
             ServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path).build());
             AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
 

@@ -29,6 +29,7 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         String path=exchange.getRequest().getURI().getPath();HttpMethod method=exchange.getRequest().getMethod();
         boolean publicPasswordRecovery = HttpMethod.POST.equals(method)
                 && (path.equals("/api/auth/recuperar-contrasena")
+                || path.equals("/api/auth/validar-codigo")
                 || path.equals("/api/auth/restablecer-contrasena"));
         if(publicPasswordRecovery || PUBLIC_PATHS.stream().anyMatch(path::startsWith)) return chain.filter(exchange);
         boolean publicProduct = path.equals("/api/productos") || path.matches("/api/productos/\\d+");

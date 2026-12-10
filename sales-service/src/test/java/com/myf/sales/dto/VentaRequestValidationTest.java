@@ -14,7 +14,7 @@ class VentaRequestValidationTest {
     void saleRequestRejectsNegativeItemQuantity() {
         VentaRequest request = new VentaRequest(null, "YAPE", null, "WEB", null,
                 null, List.of(new VentaRequest.Item(1L, 2L, -1)),
-                new VentaRequest.Cliente("Ana", "Perez", "12345678", "ana@example.com", null));
+                new VentaRequest.Cliente("Ana", "Perez", "12345678", "ana@example.com", "987654321", null));
 
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();
@@ -28,13 +28,27 @@ class VentaRequestValidationTest {
     void saleRequestRejectsInvalidCustomerDniAndEmail() {
         VentaRequest request = new VentaRequest(null, "YAPE", null, "ADMIN", null, null,
                 List.of(new VentaRequest.Item(1L, 2L, 1)),
-                new VentaRequest.Cliente("Ana", "Perez", "123", "correo-invalido", null));
+                new VentaRequest.Cliente("Ana", "Perez", "123", "correo-invalido", "987654321", null));
 
         try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
             Validator validator = factory.getValidator();
             assertThat(validator.validate(request))
                     .extracting(violation -> violation.getPropertyPath().toString())
                     .contains("cliente.dni", "cliente.correo");
+        }
+    }
+
+    @Test
+    void saleRequestRejectsInvalidCustomerPhone() {
+        VentaRequest request = new VentaRequest(null, "YAPE", null, "ADMIN", null, null,
+                List.of(new VentaRequest.Item(1L, 2L, 1)),
+                new VentaRequest.Cliente("Ana", "Perez", "12345678", "ana@example.com", "12345", null));
+
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            assertThat(validator.validate(request))
+                    .extracting(violation -> violation.getPropertyPath().toString())
+                    .contains("cliente.telefono");
         }
     }
 }

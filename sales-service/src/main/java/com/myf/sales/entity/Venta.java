@@ -32,6 +32,9 @@ public class Venta {
  @Column(name = "ClienteCorreo", length = 150)
  private String clienteCorreo;
 
+ @Column(name = "ClienteTelefono", length = 9)
+ private String clienteTelefono;
+
  @Column(name = "ClienteDireccion", length = 500)
  private String clienteDireccion;
 
@@ -118,6 +121,8 @@ public class Venta {
  public void setClienteDni(String clienteDni) { this.clienteDni = clienteDni; }
  public String getClienteCorreo() { return clienteCorreo; }
  public void setClienteCorreo(String clienteCorreo) { this.clienteCorreo = clienteCorreo; }
+ public String getClienteTelefono() { return clienteTelefono; }
+ public void setClienteTelefono(String clienteTelefono) { this.clienteTelefono = clienteTelefono; }
  public String getClienteDireccion() { return clienteDireccion; }
  public void setClienteDireccion(String clienteDireccion) { this.clienteDireccion = clienteDireccion; }
 

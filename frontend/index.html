@@ -90,8 +90,8 @@
     <div id="accountForms">
       <div class="account-tabs"><button type="button" id="showClientLogin" class="active">Iniciar sesi&oacute;n</button><button type="button" id="showClientRegister">Crear cuenta</button></div>
       <form id="clientLoginForm">
-        <p class="account-hint">Ingresa con el usuario y la contrase&ntilde;a de tu cuenta de cliente.</p>
-        <label>Usuario<input id="clientUsername" autocomplete="username" required maxlength="32"></label>
+        <p class="account-hint">Ingresa con tu usuario o correo y la contrase&ntilde;a de tu cuenta.</p>
+        <label>Usuario o correo<input id="clientUsername" autocomplete="username" required maxlength="150"></label>
         <label>Contrase&ntilde;a<input id="clientPassword" type="password" autocomplete="current-password" required></label>
         <button class="btn primary full" type="submit">Ingresar a la tienda</button><button class="password-recovery-link" type="button" data-open-password-recovery>¿Olvidaste tu contraseña?</button><p class="form-message" id="clientLoginMsg"></p>
       </form>

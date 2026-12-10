@@ -70,7 +70,24 @@ public class PasswordResetService {
     }
 
     @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public void validarCodigo(String correo, String codigo) {
+        verificarCodigo(correo, codigo);
+    }
+
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public void restablecerContrasena(String correo, String codigo, String passwordNueva) {
+        PasswordResetVerification verification = verificarCodigo(correo, codigo);
+        PasswordResetCode resetCode = verification.code();
+        Usuario user = verification.user();
+        resetCode.setUsadoEn(Instant.now());
+        user.setPasswordHash(passwordEncoder.encode(passwordNueva));
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        codes.save(resetCode);
+        users.save(user);
+    }
+
+    private PasswordResetVerification verificarCodigo(String correo, String codigo) {
         String normalizedEmail = correo.trim().toLowerCase(Locale.ROOT);
         Usuario user = users.findForPasswordRecoveryByCorreo(normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException(INVALID_CODE_MESSAGE));
@@ -95,11 +112,8 @@ public class PasswordResetService {
             throw new IllegalArgumentException(INVALID_CODE_MESSAGE);
         }
 
-        resetCode.setUsadoEn(now);
-        user.setPasswordHash(passwordEncoder.encode(passwordNueva));
-        user.setFailedLoginAttempts(0);
-        user.setLockedUntil(null);
-        codes.save(resetCode);
-        users.save(user);
+        return new PasswordResetVerification(user, resetCode);
     }
+
+    private record PasswordResetVerification(Usuario user, PasswordResetCode code) {}
 }
