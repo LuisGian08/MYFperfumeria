@@ -6,6 +6,7 @@ COPY auth-service/pom.xml auth-service/pom.xml
 COPY product-service/pom.xml product-service/pom.xml
 COPY inventory-service/pom.xml inventory-service/pom.xml
 COPY sales-service/pom.xml sales-service/pom.xml
+COPY report-service/pom.xml report-service/pom.xml
 COPY gateway-service/src gateway-service/src
 RUN mvn -q -pl gateway-service -am package -Dmaven.test.skip=true
 

@@ -6,6 +6,7 @@ COPY auth-service/pom.xml auth-service/pom.xml
 COPY product-service/pom.xml product-service/pom.xml
 COPY inventory-service/pom.xml inventory-service/pom.xml
 COPY sales-service/pom.xml sales-service/pom.xml
+COPY report-service/pom.xml report-service/pom.xml
 COPY inventory-service/src inventory-service/src
 COPY alert-service/src/main/java/com/myf/alert/controller inventory-service/src/main/java/com/myf/alert/controller
 COPY alert-service/src/main/java/com/myf/alert/entity inventory-service/src/main/java/com/myf/alert/entity
